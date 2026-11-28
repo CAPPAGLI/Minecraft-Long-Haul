@@ -1,0 +1,13 @@
+{
+  "name": "Транс",
+  "description": "Ослабленный хардкор-архетип: -2.5 сердца здоровья, -1.5 урона в ближнем бою, -25% эффективности лечения и +25% расхода голода.",
+  "powers": [
+    "longhaul_origins:transgender_fragile",
+    "longhaul_origins:transgender_adapt"
+  ],
+  "icon": {
+    "item": "minecraft:pink_tulip"
+  },
+  "order": 36,
+  "impact": 3
+}

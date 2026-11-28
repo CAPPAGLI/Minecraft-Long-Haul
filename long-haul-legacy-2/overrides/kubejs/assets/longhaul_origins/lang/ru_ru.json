@@ -202,5 +202,17 @@
   "power.longhaul_origins.robowoman_short.name": "Короткое замыкание",
   "power.longhaul_origins.robowoman_short.description": "Получает урон в воде и под дождём, -2 сердца здоровья и -30% естественного лечения.",
   "power.longhaul_origins.robowoman_chassis.name": "Стальная оболочка",
-  "power.longhaul_origins.robowoman_chassis.description": "+2 природной брони и иммунитет к Яду."
+  "power.longhaul_origins.robowoman_chassis.description": "+2 природной брони и иммунитет к Яду.",
+  "origin.longhaul_origins.woman.name": "Женщина",
+  "origin.longhaul_origins.woman.description": "Ослабленный хардкор-архетип: -3 сердца здоровья, -1.5 урона в ближнем бою, -15% скорости копания и +20% расхода голода; чуть быстрее шаг.",
+  "power.longhaul_origins.woman_fragile.name": "Хрупкое телосложение",
+  "power.longhaul_origins.woman_fragile.description": "-3 сердца здоровья, -1.5 урона в ближнем бою, -15% скорости копания и +20% расхода голода.",
+  "power.longhaul_origins.woman_poise.name": "Внимательность",
+  "power.longhaul_origins.woman_poise.description": "+10% скорости передвижения и +10% получаемого опыта.",
+  "origin.longhaul_origins.transgender.name": "Транс",
+  "origin.longhaul_origins.transgender.description": "Ослабленный хардкор-архетип: -2.5 сердца здоровья, -1.5 урона в ближнем бою, -25% эффективности лечения и +25% расхода голода.",
+  "power.longhaul_origins.transgender_fragile.name": "Нестабильный баланс",
+  "power.longhaul_origins.transgender_fragile.description": "-2.5 сердца здоровья, -1.5 урона в ближнем бою, -25% эффективности лечения и +25% расхода голода.",
+  "power.longhaul_origins.transgender_adapt.name": "Стойкий шаг",
+  "power.longhaul_origins.transgender_adapt.description": "+10% скорости передвижения."
 }

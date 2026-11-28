@@ -102,7 +102,7 @@ def main():
     java_sources = []
     for p in all_sources:
         name = p.name
-        if name == 'TerritoryMapHelper.java' and not has_mc_srg:
+        if name in ('TerritoryMapHelper.java', 'QuarkSortingSafetyMixin.java') and not has_mc_srg:
             continue
         if name in ('LongHaulXaeroData.java', 'XaeroRefreshBridge.java') and not (has_mc_srg and (has_xaero_wm or has_xaero_mm)):
             continue

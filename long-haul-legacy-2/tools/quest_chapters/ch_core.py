@@ -224,7 +224,7 @@ def build_core_chapters():
         ('alpha_custom_origins', 'Происхождение Long Haul (Origins)', 'origins:orb_of_origin', [-320, -110],
          t_check('Происхождение выбрано'), [
              'В сборке используется мод Origins с полностью переработанным набором: ВСЕ стандартные ванильные Origins отключены.',
-             'Доступны 34 авторских происхождения Long Haul (27 основных архетипов + 7 усложнённых/ослабленных для хардкорного челленджа) с интеграцией Pehkui, Create, OpenTTD, Farmer\'s Delight, Vinery, MIMI, CC:Tweaked, TaCZ и DOOMED.',
+             'Доступны 36 авторских происхождения Long Haul (27 основных архетипов + 9 усложнённых/ослабленных для хардкорного челленджа) с интеграцией Pehkui, Create, OpenTTD, Farmer\'s Delight, Vinery, MIMI, CC:Tweaked, TaCZ и DOOMED.',
          ], ['alpha_welcome'], {'xp': r_xp(1, 'POINTS')}),
         ('alpha_watut_presence', 'Телеметрия команды: What Are They Up To', 'minecraft:spyglass', [400, -110],
          t_check('Синхронизация статусов изучена'), [

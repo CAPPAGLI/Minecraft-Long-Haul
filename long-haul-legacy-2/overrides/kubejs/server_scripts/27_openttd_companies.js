@@ -1720,11 +1720,29 @@ function lhSpawnBotMobRaids(server, st) {
   return spawnedRaids;
 }
 
+function lhReadOverworldBorderSize(server) {
+  var borderSize = 0;
+  try {
+    var ow = server ? server.getLevel('minecraft:overworld') : null;
+    if (ow && ow.worldBorder) {
+      var wb = ow.worldBorder;
+      borderSize = typeof wb.getSize === 'function' ? Number(wb.getSize()) : Number(wb.size);
+    }
+  } catch (eWb) {}
+  if (!(borderSize > 0)) {
+    try {
+      if (typeof lhTerritoryCounts === 'function') {
+        borderSize = Number(lhTerritoryCounts(server).size || 0);
+      }
+    } catch (eTc) {}
+  }
+  return borderSize > 0 ? borderSize : 724;
+}
+
 function lhBotTick(server, dryRun) {
   var st = lhOttdRead(server);
-  var ow = server ? server.getLevel('minecraft:overworld') : null;
-  var borderSize = (ow && ow.worldBorder && Number(ow.worldBorder.size) > 0) ? Number(ow.worldBorder.size) : 724;
-  var maxSectorAbs = Math.max(1, Math.floor((borderSize / 2) / global.LHOpenTTD.SECTOR_SIZE));
+  var borderSize = lhReadOverworldBorderSize(server);
+  var maxSectorAbs = Math.max(1, Math.floor((borderSize / 2 - 48) / global.LHOpenTTD.SECTOR_SIZE));
 
   // Sync completed chapters from territory progression and spawn new bot companies every 2nd chapter
   try {
@@ -3632,8 +3650,8 @@ ServerEvents.commandRegistry(function (event) {
   var bot = C.literal('bot');
   bot.then(C.literal('status').executes(function (ctx) {
     var server = ctx.source.server, p = ctx.source.playerOrException, st = lhOttdRead(server);
-    var maxSecAbs = 5;
-    try { if (typeof lhTerritoryCounts === 'function') maxSecAbs = Math.max(2, Math.floor((lhTerritoryCounts(server).size || 724) / 2 / global.LHOpenTTD.SECTOR_SIZE)); } catch (eBs) {}
+    var borderSize = lhReadOverworldBorderSize(server);
+    var maxSecAbs = Math.max(1, Math.floor((borderSize / 2 - 48) / global.LHOpenTTD.SECTOR_SIZE));
     var scale = global.LHOpenTTD.getBotScalingDetails ? global.LHOpenTTD.getBotScalingDetails(st, maxSecAbs, st.completedChapters || 0) : null;
     if (scale) {
       lhMsg(p, '§e[Масштаб ботов] Лимит: §a' + scale.maxSectors + ' сект. (' + scale.maxChunks + ' чанков) §7| Игроков: ' +

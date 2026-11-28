@@ -5860,10 +5860,12 @@ global.LHOpenTTD = (function () {
     var playerClaims = countPlayerClaimsTotal(state);
     var playerChunks = playerClaims * 256;
     var chDone = Math.max(0, Number(completedChapters !== undefined ? completedChapters : (state.completedChapters || 0)));
-    var totalOpen = countOverworldAvailableSectors(maxSectorAbs || 5);
+    var limit = Math.max(2, Math.floor(Number(maxSectorAbs || 5)));
+    var totalOpen = countOverworldAvailableSectors(limit);
     var nonPlayerOpen = Math.max(activeBots, totalOpen - playerClaims);
 
-    if (chDone <= 0 && playerCompanies <= 0 && playerClaims <= 0) {
+    var allowFrontierJump = (limit <= 5 && chDone >= 20);
+    if (playerCompanies <= 0 && playerClaims <= 0 && chDone <= 2) {
       return {
         maxSectors: activeBots,
         maxChunks: activeBots * 256,
@@ -5871,16 +5873,21 @@ global.LHOpenTTD = (function () {
         playerCompanies: 0,
         playerSectors: 0,
         playerChunks: 0,
-        completedChapters: 0,
-        nonPlayerOpenSectors: nonPlayerOpen
+        completedChapters: chDone,
+        nonPlayerOpenSectors: nonPlayerOpen,
+        allowFrontierJump: false,
+        perBotCap: 1
       };
     }
-    // Linear scaling combining player company count (+3 sectors/company), player occupied chunks/sectors (+1.5 sectors per player sector), and 1/3-campaign progress
-    var oneThirdChapters = 20;
-    var chapterProgress = Math.min(1.0, chDone / oneThirdChapters);
+    // Linear scaling from player companies (+3 sectors/company), player sectors (+1.5x), and bounded chapter progression
     var playerLinearCap = activeBots + playerCompanies * 3 + Math.round(playerClaims * 1.5);
-    var chapterLinearCap = Math.round(activeBots + (nonPlayerOpen - activeBots) * chapterProgress);
+    var chapterLinearCap = allowFrontierJump
+      ? nonPlayerOpen
+      : (activeBots + (playerCompanies > 0 || playerClaims > 0 ? Math.floor(chDone * 1.5) : Math.floor(chDone / 2)));
     var maxSectors = Math.min(nonPlayerOpen, Math.max(activeBots + playerClaims, Math.max(playerLinearCap, chapterLinearCap)));
+    var perBotCap = allowFrontierJump
+      ? maxSectors
+      : Math.max(2, Math.ceil(maxSectors / Math.max(1, activeBots)) + 1);
     return {
       maxSectors: maxSectors,
       maxChunks: maxSectors * 256,
@@ -5889,7 +5896,9 @@ global.LHOpenTTD = (function () {
       playerSectors: playerClaims,
       playerChunks: playerChunks,
       completedChapters: chDone,
-      nonPlayerOpenSectors: nonPlayerOpen
+      nonPlayerOpenSectors: nonPlayerOpen,
+      allowFrontierJump: allowFrontierJump,
+      perBotCap: perBotCap
     };
   }
 
@@ -6369,8 +6378,11 @@ global.LHOpenTTD = (function () {
     });
 
     applyBotCatchupBalancing(state);
-    var allowedCap = maxBotClaimsAllowed(state, limit, state.completedChapters || 0);
+    var scaleDetails = getBotScalingDetails(state, limit, state.completedChapters || 0);
+    var allowedCap = scaleDetails.maxSectors;
     var highPace = allowedCap > (countActiveBots(state) + countPlayerClaimsTotal(state));
+    var allowFrontierJump = scaleDetails.allowFrontierJump;
+    var perBotCap = scaleDetails.perBotCap;
 
     for (var i = 0; i < allBotIds.length; i++) {
       var bot = state.companies[allBotIds[i]];
@@ -6441,13 +6453,13 @@ global.LHOpenTTD = (function () {
         }
       }
 
-      if (countBotClaimsTotal(state) >= allowedCap) {
+      if (countBotClaimsTotal(state) >= allowedCap || countClaims(state, bot.id) >= perBotCap) {
         continue;
       }
 
       var claimsThisTick = highPace ? 2 : 1;
       for (var step = 0; step < claimsThisTick; step++) {
-        if (countBotClaimsTotal(state) >= allowedCap) break;
+        if (countBotClaimsTotal(state) >= allowedCap || countClaims(state, bot.id) >= perBotCap) break;
         if (bot.cash < (highPace ? 320 : 650)) break;
 
         var candidates = [];
@@ -6457,6 +6469,7 @@ global.LHOpenTTD = (function () {
           var cl = state.claims[claimKeys[k]];
           if (!cl || cl.owner !== bot.id) continue;
           if (cl.dimension && cl.dimension !== 'minecraft:overworld') continue;
+          if (Math.abs(cl.sx) > limit || Math.abs(cl.sz) > limit) continue;
           for (var d = 0; d < dirs.length; d++) {
             var nsx = cl.sx + dirs[d][0];
             var nsz = cl.sz + dirs[d][1];
@@ -6468,8 +6481,8 @@ global.LHOpenTTD = (function () {
             }
           }
         }
-        // Fallback: if all adjacent sectors are taken but open sectors remain inside map, pick a frontier unclaimed sector
-        if (candidates.length === 0 && highPace) {
+        // Only jump to non-adjacent frontier on small saturation test grids; never jump randomly across the live map
+        if (candidates.length === 0 && allowFrontierJump) {
           for (var fx = -limit; fx <= limit && candidates.length < 16; fx++) {
             for (var fz = -limit; fz <= limit && candidates.length < 16; fz++) {
               if (isSpawnProtectedSector(fx, fz)) continue;

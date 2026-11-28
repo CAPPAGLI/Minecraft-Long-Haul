@@ -839,7 +839,7 @@ function lhStartIntegrationSetup(server) {
         }
         ok(missingQuestItems.length === 0, 'unregistered quest items in Forge 1.20.1 (' + missingQuestItems.length + '): ' + missingQuestItems.join(', '));
 
-        // 26. Verify all requested server mods loaded + custom-only Origins layer (34 custom origins, no default origins)
+        // 26. Verify all requested server mods loaded + custom-only Origins layer (36 custom origins, no default origins)
         var reqModIds = [
           'ae2', 'rats', 'citadel', 'carryon', 'watut', 'coroutil',
           'origins', 'pehkui', 'caelus', 'radium', 'torchmaster', 'mimi',
@@ -894,7 +894,7 @@ function lhStartIntegrationSetup(server) {
         reader.close();
         var layerJson = JSON.parse(layerTxt);
         ok(layerJson.replace === true, 'origins:origin layer uses replace=true to disable all default origins');
-        ok(Array.isArray(layerJson.origins) && layerJson.origins.length === 34, 'origins:origin layer lists exactly 34 custom origins');
+        ok(Array.isArray(layerJson.origins) && layerJson.origins.length === 36, 'origins:origin layer lists exactly 36 custom origins');
         expectedOrigins.forEach(function (oid) {
           ok(layerJson.origins.indexOf(oid) !== -1, 'custom origin present in layer: ' + oid);
         });
@@ -913,7 +913,7 @@ function lhStartIntegrationSetup(server) {
             var hk = itOrig.next();
             regOrigIds.push(String(hk.unwrapKey().get().location()));
           }
-          ok(regOrigIds.length === 34, 'live OriginsAPI layer has 34 origins (got ' + regOrigIds.length + ')');
+          ok(regOrigIds.length === 36, 'live OriginsAPI layer has 36 origins (got ' + regOrigIds.length + ')');
           ok(!regOrigIds.some(function (id) { return id.indexOf('origins:') === 0; }), 'live OriginsAPI layer contains zero default origins');
         }
 

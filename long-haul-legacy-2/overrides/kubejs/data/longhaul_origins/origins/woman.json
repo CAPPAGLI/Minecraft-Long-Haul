@@ -1,0 +1,13 @@
+{
+  "name": "Женщина",
+  "description": "Ослабленный хардкор-архетип: -3 сердца здоровья, -1.5 урона в ближнем бою, -15% скорости копания и +20% расхода голода; чуть быстрее шаг.",
+  "powers": [
+    "longhaul_origins:woman_fragile",
+    "longhaul_origins:woman_poise"
+  ],
+  "icon": {
+    "item": "minecraft:poppy"
+  },
+  "order": 35,
+  "impact": 3
+}

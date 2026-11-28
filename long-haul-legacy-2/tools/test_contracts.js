@@ -680,12 +680,14 @@ test('Spawn/border safety guards and native Xaero territory integration are wire
     }
   });
 
-  // Verify 34 custom longhaul_origins + Pehkui/mod integration script
+  // Verify 36 custom longhaul_origins + Pehkui/mod integration script
   const layerJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'overrides/kubejs/data/origins/origin_layers/origin.json'), 'utf8'));
   assert.equal(layerJson.replace, true);
-  assert.equal(layerJson.origins.length, 34, 'origins layer must have 34 custom origins');
+  assert.equal(layerJson.origins.length, 36, 'origins layer must have 36 custom origins');
+  assert(layerJson.origins.includes('longhaul_origins:woman'), 'layer includes woman origin');
+  assert(layerJson.origins.includes('longhaul_origins:transgender'), 'layer includes transgender origin');
   const oriFiles = fs.readdirSync(path.join(ROOT, 'overrides/kubejs/data/longhaul_origins/origins')).filter(f => f.endsWith('.json'));
-  assert.equal(oriFiles.length, 34, '34 origin JSON files exist');
+  assert.equal(oriFiles.length, 36, '36 origin JSON files exist');
   const ruLang = JSON.parse(fs.readFileSync(path.join(ROOT, 'overrides/kubejs/assets/longhaul_origins/lang/ru_ru.json'), 'utf8'));
   layerJson.origins.forEach(fullId => {
     const slug = fullId.split(':')[1];
@@ -1602,6 +1604,78 @@ test('Figura 0.1.6 and Figura Unchained 1.9.6 are pinned as client-only GitHub e
     'sync_instance.py prefers lock-managed JAR over manual duplicate during dedup');
   assert(syncPy.includes('_sync_external_mods_in_lock') && syncPy.includes('_lock_matches_profile_full'),
     'sync_instance.py syncs external_mods in-place and verifies repo lock matches profile');
+});
+
+test('46. Bot expansion bounds on large borders, QuarkSortingSafetyMixin, TaczRecipeCostMixin + 5x recipes, and woman/transgender origins', () => {
+  const path = require('path');
+  const ROOT = path.resolve(__dirname, '..');
+  const O = sandbox.global.LHOpenTTD;
+
+  // 1. Live world border (e.g. Stage 1/2 radius 27324 -> maxSectorAbs 106) with 0 player companies/claims
+  // must strictly keep bots at activeBots (<= 4) and prohibit cross-map frontier jumps.
+  const stEarly = O.createInitialState();
+  stEarly.completedChapters = 1;
+  O.ensureBots(stEarly);
+  const scaleEarly = O.getBotScalingDetails(stEarly, 106, 1);
+  assert.equal(scaleEarly.maxSectors, scaleEarly.activeBots,
+    'early map with 0 player companies/claims caps bots at activeBots (' + scaleEarly.activeBots + '), got ' + scaleEarly.maxSectors);
+  assert.equal(scaleEarly.allowFrontierJump, false, 'live large border disables long-range frontier jumps');
+  assert.equal(scaleEarly.perBotCap, 1, '0 player claims limits each bot to 1 HQ sector');
+
+  for (let i = 0; i < 15; i++) {
+    O.botExpandStep(stEarly, 106);
+  }
+  const totalBotClaimsEarly = Object.keys(stEarly.claims).filter(k => String(stEarly.claims[k].owner).startsWith('bot_')).length;
+  assert(totalBotClaimsEarly <= scaleEarly.activeBots,
+    'bots cannot freely expand beyond cap on large live map: ' + totalBotClaimsEarly + ' <= ' + scaleEarly.activeBots);
+
+  // With 1 player company and 10 player claims at chapter 4 on a large map, bots stay bounded by perBotCap and never balloon to thousands
+  stEarly.completedChapters = 4;
+  O.companyCreate(stEarly, 'p1', 'pcorp', 'PCorp', 1024, 1024);
+  for (let cx = 5; cx <= 13; cx++) {
+    O.claimOrCaptureSector(stEarly, 'pcorp', cx, 4, false);
+  }
+  stEarly.companies.bot_ironrail.cash = 1000000;
+  for (let i = 0; i < 40; i++) {
+    O.botExpandStep(stEarly, 106);
+  }
+  const scaleMid = O.getBotScalingDetails(stEarly, 106, 4);
+  const totalBotClaimsMid = Object.keys(stEarly.claims).filter(k => String(stEarly.claims[k].owner).startsWith('bot_')).length;
+  assert(scaleMid.maxSectors <= 40 && totalBotClaimsMid <= scaleMid.maxSectors,
+    'midgame bot sectors stay strictly bounded (' + totalBotClaimsMid + ' <= ' + scaleMid.maxSectors + ')');
+
+  // Verify 27_openttd_companies.js enforces border safety margin
+  const s27 = fs.readFileSync(path.join(ROOT, 'overrides/kubejs/server_scripts/27_openttd_companies.js'), 'utf8');
+  assert(s27.includes('lhReadOverworldBorderSize') && s27.includes('borderSize / 2 - 48'),
+    '27_openttd_companies.js reads world border reliably and enforces 48-block margin');
+
+  // 2. QuarkSortingSafetyMixin + TaczRecipeCostMixin registered in runtime mod
+  const mixinsJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'runtime-mod/src/main/resources/longhaul-runtime.mixins.json'), 'utf8'));
+  assert(mixinsJson.mixins.includes('QuarkSortingSafetyMixin'), 'QuarkSortingSafetyMixin registered');
+  assert(mixinsJson.mixins.includes('TaczRecipeCostMixin'), 'TaczRecipeCostMixin registered');
+  const pluginJava = fs.readFileSync(path.join(ROOT, 'runtime-mod/src/main/java/longhaul/runtime/mixin/LongHaulMixinPlugin.java'), 'utf8');
+  assert(pluginJava.includes('QuarkSortingSafetyMixin') && pluginJava.includes('hasMod("quark")'), 'plugin gates QuarkSortingSafetyMixin on quark');
+  assert(pluginJava.includes('TaczRecipeCostMixin') && pluginJava.includes('hasMod("tacz")'), 'plugin gates TaczRecipeCostMixin on tacz');
+  const quarkJava = fs.readFileSync(path.join(ROOT, 'runtime-mod/src/main/java/longhaul/runtime/mixin/QuarkSortingSafetyMixin.java'), 'utf8');
+  assert(quarkJava.includes('setInventory') && quarkJava.includes('extractedBackup') && quarkJava.includes('getMaxStackSize'),
+    'QuarkSortingSafetyMixin performs atomic snapshot, stack-limit split, and failsafe rollback');
+  const taczJava = fs.readFileSync(path.join(ROOT, 'runtime-mod/src/main/java/longhaul/runtime/mixin/TaczRecipeCostMixin.java'), 'utf8');
+  assert(taczJava.includes('GunSmithTableIngredientSerializer') && taczJava.includes('COST_MULTIPLIER = 5') && taczJava.includes('forge:storage_blocks/iron'),
+    'TaczRecipeCostMixin scales GunSmithTable ingredients 5x with storage-block compression');
+
+  // 3. 21_tacz_5x_cost.js valid ES5 + scales 3x3 TaCZ recipes
+  const s21Tacz = fs.readFileSync(path.join(ROOT, 'overrides/kubejs/server_scripts/21_tacz_5x_cost.js'), 'utf8');
+  assert(s21Tacz.includes('tacz:gun_smith_table') && s21Tacz.includes('tacz:ammo_workbench') && s21Tacz.includes('forge:storage_blocks/iron'),
+    '21_tacz_5x_cost.js overrides TaCZ 3x3 crafting recipes');
+  new Function('ServerEvents', 'Platform', 'Item', s21Tacz);
+
+  // 4. Weakened origins woman & transgender generated with impact 3
+  const womanOri = JSON.parse(fs.readFileSync(path.join(ROOT, 'overrides/kubejs/data/longhaul_origins/origins/woman.json'), 'utf8'));
+  const transOri = JSON.parse(fs.readFileSync(path.join(ROOT, 'overrides/kubejs/data/longhaul_origins/origins/transgender.json'), 'utf8'));
+  assert.equal(womanOri.impact, 3);
+  assert.equal(transOri.impact, 3);
+  assert.equal(womanOri.name, 'Женщина');
+  assert.equal(transOri.name, 'Транс');
 });
 
 console.log(tests + ' model tests passed; Minecraft integration is a separate test.');

@@ -36,7 +36,9 @@
     "longhaul_origins:domovenok",
     "longhaul_origins:dwarf",
     "longhaul_origins:nonbinary",
-    "longhaul_origins:robo_woman"
+    "longhaul_origins:robo_woman",
+    "longhaul_origins:woman",
+    "longhaul_origins:transgender"
   ],
   "allow_random": true,
   "exclude_random": [],

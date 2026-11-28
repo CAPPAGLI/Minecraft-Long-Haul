@@ -202,5 +202,17 @@
   "power.longhaul_origins.robowoman_short.name": "Water Short-Circuit",
   "power.longhaul_origins.robowoman_short.description": "Takes periodic damage in water and rain, -2 hearts health, and -30% healing received.",
   "power.longhaul_origins.robowoman_chassis.name": "Metallic Shell",
-  "power.longhaul_origins.robowoman_chassis.description": "+2 natural armor and Poison immunity."
+  "power.longhaul_origins.robowoman_chassis.description": "+2 natural armor and Poison immunity.",
+  "origin.longhaul_origins.woman.name": "Woman",
+  "origin.longhaul_origins.woman.description": "Weakened challenge build: -3 hearts, -1.5 melee damage, -15% mining speed, and +20% hunger drain; +10% movement speed.",
+  "power.longhaul_origins.woman_fragile.name": "Fragile Frame",
+  "power.longhaul_origins.woman_fragile.description": "-3 hearts health, -1.5 melee damage, -15% mining speed, and +20% hunger exhaustion.",
+  "power.longhaul_origins.woman_poise.name": "Keen Awareness",
+  "power.longhaul_origins.woman_poise.description": "+10% movement speed and +10% XP gain.",
+  "origin.longhaul_origins.transgender.name": "Transgender",
+  "origin.longhaul_origins.transgender.description": "Weakened challenge build: -2.5 hearts, -1.5 melee damage, -25% healing received, and +25% hunger drain; +10% movement speed.",
+  "power.longhaul_origins.transgender_fragile.name": "Unstable Balance",
+  "power.longhaul_origins.transgender_fragile.description": "-2.5 hearts health, -1.5 melee damage, -25% healing received, and +25% hunger exhaustion.",
+  "power.longhaul_origins.transgender_adapt.name": "Resilient Step",
+  "power.longhaul_origins.transgender_adapt.description": "+10% movement speed."
 }

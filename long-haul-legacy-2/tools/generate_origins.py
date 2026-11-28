@@ -1,4 +1,4 @@
-"""Generate all 34 custom themed Long Haul Origins (27 standard + 7 weaker tier)."""
+"""Generate all 36 custom themed Long Haul Origins (27 standard + 9 weaker tier)."""
 import json
 from pathlib import Path
 
@@ -25,8 +25,8 @@ def p_mult(name_ru: str, desc_ru: str, subpowers: dict) -> dict:
     return out
 
 
-# 34 unique origins: (id, ru_name, en_name, ru_desc, en_desc, icon, impact, powers_list)
-# First 27 = Standard tier; Last 7 = Intentionally weaker tier
+# 36 unique origins: (id, ru_name, en_name, ru_desc, en_desc, icon, impact, powers_list)
+# First 27 = Standard tier; Last 9 = Intentionally weaker tier
 ORIGINS_SPEC = [
     # --- STANDARD TIER (27) ---
     ('office_clerk', 'Офисный клерк', 'Office Clerk',
@@ -785,11 +785,58 @@ ORIGINS_SPEC = [
               'imm': {'type': 'origins:effect_immunity', 'effects': ['minecraft:poison']},
           })),
      ]),
+
+    ('woman', 'Женщина', 'Woman',
+     'Ослабленный хардкор-архетип: -3 сердца здоровья, -1.5 урона в ближнем бою, -15% скорости копания и +20% расхода голода; чуть быстрее шаг.',
+     'Weakened challenge build: -3 hearts, -1.5 melee damage, -15% mining speed, and +20% hunger drain; +10% movement speed.',
+     'minecraft:poppy', 3, [
+         ('woman_fragile', 'Хрупкое телосложение', 'Fragile Frame',
+          '-3 сердца здоровья, -1.5 урона в ближнем бою, -15% скорости копания и +20% расхода голода.',
+          '-3 hearts health, -1.5 melee damage, -15% mining speed, and +20% hunger exhaustion.',
+          p_mult('Хрупкое телосложение', '-3 сердца здоровья, -1.5 урона в ближнем бою, -15% скорости копания и +20% расхода голода.', {
+              'attr': {'type': 'origins:attribute', 'modifiers': [
+                  attr_mod('Woman HP', 'minecraft:generic.max_health', -6.0),
+                  attr_mod('Woman Dmg', 'minecraft:generic.attack_damage', -1.5),
+              ]},
+              'mine': {'type': 'origins:modify_break_speed', 'modifier': {'name': 'Woman Mine', 'operation': 'multiply_base', 'value': -0.15}},
+              'exh': {'type': 'origins:modify_exhaustion', 'modifier': {'name': 'Woman Exhaustion', 'operation': 'multiply_base', 'value': 0.2}},
+          })),
+         ('woman_poise', 'Внимательность', 'Keen Awareness',
+          '+10% скорости передвижения и +10% получаемого опыта.',
+          '+10% movement speed and +10% XP gain.',
+          p_mult('Внимательность', '+10% скорости передвижения и +10% получаемого опыта.', {
+              'spd': {'type': 'origins:attribute', 'modifier': attr_mod('Woman Speed', 'minecraft:generic.movement_speed', 0.1, 'multiply_base')},
+              'xp': {'type': 'origins:modify_xp_gain', 'modifier': {'name': 'Woman XP', 'operation': 'multiply_base', 'value': 0.1}},
+          })),
+     ]),
+
+    ('transgender', 'Транс', 'Transgender',
+     'Ослабленный хардкор-архетип: -2.5 сердца здоровья, -1.5 урона в ближнем бою, -25% эффективности лечения и +25% расхода голода.',
+     'Weakened challenge build: -2.5 hearts, -1.5 melee damage, -25% healing received, and +25% hunger drain; +10% movement speed.',
+     'minecraft:pink_tulip', 3, [
+         ('transgender_fragile', 'Нестабильный баланс', 'Unstable Balance',
+          '-2.5 сердца здоровья, -1.5 урона в ближнем бою, -25% эффективности лечения и +25% расхода голода.',
+          '-2.5 hearts health, -1.5 melee damage, -25% healing received, and +25% hunger exhaustion.',
+          p_mult('Нестабильный баланс', '-2.5 сердца здоровья, -1.5 урона в ближнем бою, -25% эффективности лечения и +25% расхода голода.', {
+              'attr': {'type': 'origins:attribute', 'modifiers': [
+                  attr_mod('Trans HP', 'minecraft:generic.max_health', -5.0),
+                  attr_mod('Trans Dmg', 'minecraft:generic.attack_damage', -1.5),
+              ]},
+              'heal': {'type': 'origins:modify_healing', 'modifier': {'name': 'Trans Heal', 'operation': 'multiply_base', 'value': -0.25}},
+              'exh': {'type': 'origins:modify_exhaustion', 'modifier': {'name': 'Trans Exhaustion', 'operation': 'multiply_base', 'value': 0.25}},
+          })),
+         ('transgender_adapt', 'Стойкий шаг', 'Resilient Step',
+          '+10% скорости передвижения.',
+          '+10% movement speed.',
+          p_attr('Стойкий шаг', '+10% скорости передвижения.', [
+              attr_mod('Trans Speed', 'minecraft:generic.movement_speed', 0.1, 'multiply_base'),
+          ])),
+     ]),
 ]
 
 
 def main():
-    assert len(ORIGINS_SPEC) == 34, f'Expected 34 origins, got {len(ORIGINS_SPEC)}'
+    assert len(ORIGINS_SPEC) == 36, f'Expected 36 origins, got {len(ORIGINS_SPEC)}'
 
     # Remove old origin & power JSON files first so zero stale entries linger
     ORIGINS_DIR.mkdir(parents=True, exist_ok=True)

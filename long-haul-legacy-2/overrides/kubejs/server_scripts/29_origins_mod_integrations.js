@@ -1,4 +1,4 @@
-// Long Haul Legacy 2.0: Custom Origins (34 archetypes) mod-pack & Pehkui integrations.
+// Long Haul Legacy 2.0: Custom Origins (36 archetypes) mod-pack & Pehkui integrations.
 // Connects OriginsAPI with Pehkui scaling, Create, OpenTTD, Farmer's Delight, Vinery/Brewin',
 // MIMI, CC:Tweaked, TaCZ, DOOMED cigarettes, Hard Features, and Exploration Aspects.
 

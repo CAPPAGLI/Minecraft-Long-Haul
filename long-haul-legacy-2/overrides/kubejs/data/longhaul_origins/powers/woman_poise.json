@@ -1,0 +1,22 @@
+{
+  "name": "Внимательность",
+  "description": "+10% скорости передвижения и +10% получаемого опыта.",
+  "type": "origins:multiple",
+  "spd": {
+    "type": "origins:attribute",
+    "modifier": {
+      "name": "Woman Speed",
+      "attribute": "minecraft:generic.movement_speed",
+      "value": 0.1,
+      "operation": "multiply_base"
+    }
+  },
+  "xp": {
+    "type": "origins:modify_xp_gain",
+    "modifier": {
+      "name": "Woman XP",
+      "operation": "multiply_base",
+      "value": 0.1
+    }
+  }
+}

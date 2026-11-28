@@ -1,0 +1,38 @@
+{
+  "name": "Хрупкое телосложение",
+  "description": "-3 сердца здоровья, -1.5 урона в ближнем бою, -15% скорости копания и +20% расхода голода.",
+  "type": "origins:multiple",
+  "attr": {
+    "type": "origins:attribute",
+    "modifiers": [
+      {
+        "name": "Woman HP",
+        "attribute": "minecraft:generic.max_health",
+        "value": -6.0,
+        "operation": "addition"
+      },
+      {
+        "name": "Woman Dmg",
+        "attribute": "minecraft:generic.attack_damage",
+        "value": -1.5,
+        "operation": "addition"
+      }
+    ]
+  },
+  "mine": {
+    "type": "origins:modify_break_speed",
+    "modifier": {
+      "name": "Woman Mine",
+      "operation": "multiply_base",
+      "value": -0.15
+    }
+  },
+  "exh": {
+    "type": "origins:modify_exhaustion",
+    "modifier": {
+      "name": "Woman Exhaustion",
+      "operation": "multiply_base",
+      "value": 0.2
+    }
+  }
+}

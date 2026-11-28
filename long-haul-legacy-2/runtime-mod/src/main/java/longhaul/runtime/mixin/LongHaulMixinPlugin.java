@@ -26,6 +26,12 @@ public final class LongHaulMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith("YabnObjectFastMixin") || mixinClassName.endsWith("YabnArrayFastMixin")) {
             return hasMod("com_teamresourceful_yabn") || hasMod("heracles");
         }
+        if (mixinClassName.endsWith("QuarkSortingSafetyMixin")) {
+            return hasMod("quark");
+        }
+        if (mixinClassName.endsWith("TaczRecipeCostMixin")) {
+            return hasMod("tacz");
+        }
         return true;
     }
 
