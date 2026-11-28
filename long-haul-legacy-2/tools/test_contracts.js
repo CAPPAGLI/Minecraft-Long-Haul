@@ -1577,4 +1577,31 @@ test('Mandatory chapters (00-02) give 1 XP, contextual-only items, and expose Sk
   assert(s30.includes('Пропустить обучение') && s30.includes('lhSkipTutorial'), '30_lh_gui.js exposes Skip Tutorial button');
 });
 
+test('Figura 0.1.6 and Figura Unchained 1.9.6 are pinned as client-only GitHub external mods', () => {
+  const path = require('path');
+  const ROOT = path.resolve(__dirname, '..');
+  const prof = JSON.parse(fs.readFileSync(path.join(ROOT, 'profiles/alpha20.json'), 'utf8'));
+  const extBySlug = Object.fromEntries((prof.external_mods || []).map(m => [m.slug, m]));
+  assert(prof.client_only.includes('figura') && prof.client_only.includes('figura-unchained'),
+    'figura and figura-unchained must be listed in client_only');
+  assert(extBySlug.figura && extBySlug['figura-unchained'],
+    'figura and figura-unchained must be in external_mods');
+  assert.equal(extBySlug.figura.client_only, true);
+  assert.equal(extBySlug['figura-unchained'].client_only, true);
+  assert(extBySlug.figura.url.startsWith('https://github.com/FiguraMC/Figura/releases/download/0.1.6/'),
+    'figura must use permanent GitHub release URL');
+  assert(extBySlug['figura-unchained'].url.startsWith('https://github.com/bulbat0n/figura-unchained/releases/download/1.9.6/'),
+    'figura-unchained must use permanent GitHub release URL');
+  assert(!JSON.stringify(prof.external_mods).includes('discordapp.com'),
+    'external_mods must not use expiring Discord CDN links');
+
+  const syncPy = fs.readFileSync(path.join(ROOT, 'tools/sync_instance.py'), 'utf8');
+  assert(syncPy.includes("'figura-0.'") && syncPy.includes("'figura-unchained-'"),
+    'sync_instance.py deduplicates manual/Discord Figura and Figura Unchained JARs');
+  assert(syncPy.includes('p.name in desired_mods'),
+    'sync_instance.py prefers lock-managed JAR over manual duplicate during dedup');
+  assert(syncPy.includes('_sync_external_mods_in_lock') && syncPy.includes('_lock_matches_profile_full'),
+    'sync_instance.py syncs external_mods in-place and verifies repo lock matches profile');
+});
+
 console.log(tests + ' model tests passed; Minecraft integration is a separate test.');

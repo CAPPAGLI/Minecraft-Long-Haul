@@ -53,7 +53,132 @@ DEDUP_MOD_PREFIXES = (
     'nuclearcraft-',
     'betterf3-',
     'trashslot-',
+    'figura-0.',
+    'figura-unchained-',
 )
+
+
+def _profile_modrinth_sha256(profile_data: dict) -> str:
+    subset = {
+        'version': profile_data.get('version'),
+        'cutoff_date': profile_data.get('cutoff_date'),
+        'base_lock': profile_data.get('base_lock'),
+        'categories': profile_data.get('categories', {}),
+        'client_only': profile_data.get('client_only', []),
+        'resourcepacks': profile_data.get('resourcepacks', []),
+    }
+    raw = json.dumps(subset, sort_keys=True, ensure_ascii=False).encode('utf-8')
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _lock_matches_profile_modrinth(lock_data: dict, profile_data: dict) -> bool:
+    if not lock_data or lock_data.get('version') != profile_data.get('version'):
+        return False
+    cat_slugs = {s for grp in (profile_data.get('categories') or {}).values() for s in grp}
+    lock_roots = set(lock_data.get('roots') or [])
+    if not cat_slugs.issubset(lock_roots):
+        return False
+    lock_rps = set()
+    for rp in (lock_data.get('resourcepacks') or []):
+        if rp.get('slug'):
+            lock_rps.add(rp['slug'])
+        if rp.get('project_id'):
+            lock_rps.add(rp['project_id'])
+    for req_rp in (profile_data.get('resourcepacks') or []):
+        if req_rp not in lock_rps:
+            return False
+    return True
+
+
+def _lock_matches_profile_full(lock_data: dict, profile_data: dict) -> bool:
+    if not _lock_matches_profile_modrinth(lock_data, profile_data):
+        return False
+    mods = lock_data.get('mods') or []
+    by_pid = {m.get('project_id'): m for m in mods}
+    exts = profile_data.get('external_mods') or []
+    client_set = set(profile_data.get('client_only') or [])
+    expected_pids = set()
+    for ext in exts:
+        pid = 'ext:' + ext['slug']
+        expected_pids.add(pid)
+        cur = by_pid.get(pid)
+        if not cur:
+            return False
+        sf = cur.get('selected_file') or {}
+        if sf.get('filename') != ext['filename'] or sf.get('url') != ext['url']:
+            return False
+        want_cli = bool(ext.get('client_only', False)) or ext['slug'] in client_set
+        if bool(cur.get('client_only')) != want_cli:
+            return False
+    for m in mods:
+        pid = m.get('project_id') or ''
+        if pid.startswith('ext:') and pid not in expected_pids:
+            return False
+        if m.get('slug') in client_set and not m.get('client_only'):
+            return False
+    return True
+
+
+def _sync_external_mods_in_lock(lock_data: dict, profile_data: dict) -> bool:
+    mods = list(lock_data.get('mods') or [])
+    old_by_pid = {m.get('project_id'): m for m in mods}
+    exts = profile_data.get('external_mods') or []
+    client_set = set(profile_data.get('client_only') or [])
+    expected_pids = {'ext:' + e['slug'] for e in exts}
+    changed = False
+
+    new_mods = []
+    for m in mods:
+        pid = m.get('project_id') or ''
+        if pid.startswith('ext:'):
+            if pid not in expected_pids:
+                changed = True
+            continue
+        if m.get('slug') in client_set and not m.get('client_only'):
+            m = dict(m)
+            m['client_only'] = True
+            changed = True
+        new_mods.append(m)
+
+    for ext in exts:
+        slug = ext['slug']
+        pid = 'ext:' + slug
+        old = old_by_pid.get(pid)
+        old_sf = (old or {}).get('selected_file') or {}
+        same_artifact = (
+            old is not None
+            and old_sf.get('filename') == ext['filename']
+            and old_sf.get('url') == ext['url']
+        )
+        f_entry = {
+            'filename': ext['filename'],
+            'url': ext['url'],
+            'primary': True,
+            'size': old_sf.get('size', ext.get('size', 0)) if same_artifact else ext.get('size', 0),
+            'hashes': old_sf.get('hashes', ext.get('hashes', {})) if same_artifact else ext.get('hashes', {}),
+        }
+        want_cli = bool(ext.get('client_only', False)) or slug in client_set
+        entry = {
+            'slug': slug,
+            'title': ext['title'],
+            'project_id': pid,
+            'version_id': ext['version'],
+            'version': ext['version'],
+            'source': ext.get('source', 'github'),
+            'homepage': ext.get('homepage', ''),
+            'license': ext.get('license', ''),
+            'dependencies': [],
+            'files': [f_entry],
+            'selected_file': f_entry,
+            'client_only': want_cli,
+        }
+        if old != entry:
+            changed = True
+        new_mods.append(entry)
+
+    if changed:
+        lock_data['mods'] = new_mods
+    return changed
 
 
 def _mod_version_sort_key(filename: str):
@@ -502,37 +627,78 @@ def main():
         except Exception:
             sync_meta = {}
 
+    profile_data = json.loads(profile_path.read_text(encoding='utf-8'))
     profile_sha = sha256_file(profile_path)
+    profile_modrinth_sha = _profile_modrinth_sha256(profile_data)
     repo_lock = R / 'assembly/lock.json'
     repo_lock_sha = sha256_file(repo_lock) if repo_lock.exists() else ''
+    repo_lock_data = None
+    if repo_lock.exists():
+        try:
+            repo_lock_data = json.loads(repo_lock.read_text(encoding='utf-8'))
+        except Exception:
+            repo_lock_data = None
+    local_lock_data = None
+    if LOCAL_LOCK.exists():
+        try:
+            local_lock_data = json.loads(LOCAL_LOCK.read_text(encoding='utf-8'))
+        except Exception:
+            local_lock_data = None
 
-    # Prefer the pre-resolved repository assembly/lock.json whenever it exists and
-    # matches the active default profile (or just updated via git pull), so syncing
-    # does NOT hammer api.modrinth.com unless --check-mods is passed or profile was locally edited.
+    # Prefer the pre-resolved repository assembly/lock.json only when it actually
+    # matches the active profile (same version, Modrinth roots, resourcepacks, and external_mods).
+    # If only external_mods / client_only changed on an existing local-lock.json, patch
+    # local-lock.json in-place with 0 Modrinth API queries so --from-lock fetches only new GitHub JARs.
     using_default_profile = (profile_path == DEFAULT_PROFILE.resolve())
+    repo_lock_matches = bool(repo_lock_data and using_default_profile and _lock_matches_profile_full(repo_lock_data, profile_data))
     repo_lock_changed = bool(repo_lock_sha and sync_meta.get('repo_lock_sha256') != repo_lock_sha)
-    if not args.skip_mods and not args.check_mods and repo_lock.exists() and using_default_profile:
-        if not LOCAL_LOCK.exists() or repo_lock_changed:
+    if not args.skip_mods and not args.check_mods and repo_lock_matches:
+        if not LOCAL_LOCK.exists() or repo_lock_changed or not _lock_matches_profile_full(local_lock_data or {}, profile_data):
             if not args.dry_run:
                 LOCAL_LOCK.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(repo_lock, LOCAL_LOCK)
                 sync_meta['profile_sha256'] = profile_sha
+                sync_meta['profile_modrinth_sha256'] = profile_modrinth_sha
                 sync_meta['profile_path'] = str(profile_path)
                 sync_meta['repo_lock_sha256'] = repo_lock_sha
                 SYNC_META.parent.mkdir(parents=True, exist_ok=True)
                 SYNC_META.write_text(json.dumps(sync_meta, indent=2) + '\n', encoding='utf-8')
+            local_lock_data = repo_lock_data
             print('== Using repository assembly/lock.json (0 Modrinth API queries) ==', flush=True)
+
+    patched_external_only = False
+    if not args.skip_mods and not args.check_mods and not repo_lock_matches and local_lock_data:
+        modrinth_same = (
+            (sync_meta.get('profile_modrinth_sha256') == profile_modrinth_sha and sync_meta.get('profile_path') == str(profile_path))
+            or _lock_matches_profile_modrinth(local_lock_data, profile_data)
+        )
+        if modrinth_same and not _lock_matches_profile_full(local_lock_data, profile_data):
+            if _sync_external_mods_in_lock(local_lock_data, profile_data):
+                patched_external_only = True
+                if not args.dry_run:
+                    LOCAL_LOCK.parent.mkdir(parents=True, exist_ok=True)
+                    LOCAL_LOCK.write_text(json.dumps(local_lock_data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                    sync_meta['profile_sha256'] = profile_sha
+                    sync_meta['profile_modrinth_sha256'] = profile_modrinth_sha
+                    sync_meta['profile_path'] = str(profile_path)
+                    SYNC_META.parent.mkdir(parents=True, exist_ok=True)
+                    SYNC_META.write_text(json.dumps(sync_meta, indent=2) + '\n', encoding='utf-8')
+                print('== Synced external_mods into local-lock.json (0 Modrinth API queries) ==', flush=True)
 
     need_assemble = (
         not args.skip_mods
+        and not patched_external_only
         and (
             args.check_mods
-            or not (LOCAL_LOCK.exists() or repo_lock.exists())
+            or not (local_lock_data or repo_lock_matches)
             or (
-                not repo_lock_changed
-                and not (using_default_profile and repo_lock.exists())
+                not repo_lock_matches
                 and (
-                    sync_meta.get('profile_sha256') != profile_sha
+                    not _lock_matches_profile_full(local_lock_data or {}, profile_data)
+                    or (
+                        sync_meta.get('profile_modrinth_sha256') not in (None, profile_modrinth_sha)
+                        and not _lock_matches_profile_modrinth(local_lock_data or {}, profile_data)
+                    )
                     or sync_meta.get('profile_path') != str(profile_path)
                 )
             )
@@ -553,6 +719,7 @@ def main():
         ]
         run_step(cmd)
         sync_meta['profile_sha256'] = profile_sha
+        sync_meta['profile_modrinth_sha256'] = profile_modrinth_sha
         sync_meta['profile_path'] = str(profile_path)
         if repo_lock_sha:
             sync_meta['repo_lock_sha256'] = repo_lock_sha
@@ -561,8 +728,15 @@ def main():
     else:
         print('== Mod lock up to date: skipping Modrinth API queries ==', flush=True)
 
-    lock_path = LOCAL_LOCK if LOCAL_LOCK.exists() else repo_lock
-    lock = json.loads(lock_path.read_text(encoding='utf-8')) if lock_path.exists() else {}
+    if repo_lock_matches and not LOCAL_LOCK.exists():
+        lock_path = repo_lock
+        lock = repo_lock_data or {}
+    elif patched_external_only and local_lock_data is not None:
+        lock_path = LOCAL_LOCK
+        lock = local_lock_data
+    else:
+        lock_path = LOCAL_LOCK if LOCAL_LOCK.exists() else repo_lock
+        lock = json.loads(lock_path.read_text(encoding='utf-8')) if lock_path.exists() else {}
 
     state_file = instance_dir / '.longhaul-sync-state.json'
     state = {'managed_mods': [], 'managed_resourcepacks': [], 'managed_overrides': []}
@@ -679,7 +853,7 @@ def main():
     for pref in DEDUP_MOD_PREFIXES:
         matches = sorted(
             [p for p in mods_dir.glob('*.jar') if p.exists() and p.name.lower().startswith(pref)],
-            key=lambda p: _mod_version_sort_key(p.name),
+            key=lambda p: (p.name in desired_mods, _mod_version_sort_key(p.name)),
         )
         if len(matches) > 1:
             for old_dup in matches[:-1]:

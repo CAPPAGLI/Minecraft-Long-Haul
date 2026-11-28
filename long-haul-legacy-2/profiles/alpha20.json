@@ -477,12 +477,38 @@
     "wavey-capes",
     "itemphysic-lite",
     "handson-vanilla",
-    "reactive-music"
+    "reactive-music",
+    "figura",
+    "figura-unchained"
   ],
   "resourcepacks": [
     "U85lsKF1"
   ],
   "external_mods": [
+    {
+      "slug": "figura",
+      "title": "Figura",
+      "version": "0.1.6+1.20.1",
+      "filename": "figura-0.1.6+1.20.1-forge-mc.jar",
+      "url": "https://github.com/FiguraMC/Figura/releases/download/0.1.6/figura-0.1.6%2B1.20.1-forge-mc.jar",
+      "size": 2401921,
+      "homepage": "https://github.com/FiguraMC/Figura",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "source": "github",
+      "client_only": true
+    },
+    {
+      "slug": "figura-unchained",
+      "title": "Figura Unchained",
+      "version": "1.9.6+mc1.20.1+forge+figura0.1.6",
+      "filename": "figura-unchained-1.9.6+mc1.20.1+forge+figura0.1.6.jar",
+      "url": "https://github.com/bulbat0n/figura-unchained/releases/download/1.9.6/figura-unchained-1.9.6%2Bmc1.20.1%2Bforge%2Bfigura0.1.6.jar",
+      "size": 80534,
+      "homepage": "https://github.com/bulbat0n/figura-unchained",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "source": "github",
+      "client_only": true
+    },
     {
       "slug": "framework",
       "title": "Framework",
