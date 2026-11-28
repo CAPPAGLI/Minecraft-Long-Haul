@@ -1657,7 +1657,7 @@ test('46. Bot expansion bounds on large borders, QuarkSortingSafetyMixin, TaczRe
   assert(pluginJava.includes('QuarkSortingSafetyMixin') && pluginJava.includes('hasMod("quark")'), 'plugin gates QuarkSortingSafetyMixin on quark');
   assert(pluginJava.includes('TaczRecipeCostMixin') && pluginJava.includes('hasMod("tacz")'), 'plugin gates TaczRecipeCostMixin on tacz');
   const quarkJava = fs.readFileSync(path.join(ROOT, 'runtime-mod/src/main/java/longhaul/runtime/mixin/QuarkSortingSafetyMixin.java'), 'utf8');
-  assert(quarkJava.includes('setInventory') && quarkJava.includes('extractedBackup') && quarkJava.includes('getMaxStackSize'),
+  assert(quarkJava.includes('setInventory') && quarkJava.includes('extractedBackup') && quarkJava.includes('m_41741_'),
     'QuarkSortingSafetyMixin performs atomic snapshot, stack-limit split, and failsafe rollback');
   const taczJava = fs.readFileSync(path.join(ROOT, 'runtime-mod/src/main/java/longhaul/runtime/mixin/TaczRecipeCostMixin.java'), 'utf8');
   assert(taczJava.includes('GunSmithTableIngredientSerializer') && taczJava.includes('COST_MULTIPLIER = 5') && taczJava.includes('forge:storage_blocks/iron'),

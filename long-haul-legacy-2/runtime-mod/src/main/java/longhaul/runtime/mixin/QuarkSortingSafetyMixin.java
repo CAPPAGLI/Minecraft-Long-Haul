@@ -16,6 +16,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * stack-limit-aware implementation so chest sorting never wipes items when
  * stack sizes are reduced (5x reduction) or when SlotItemHandler containers
  * reject oversized stacks on insertItem().
+ *
+ * Compiled against Forge 1.20.1 SRG client JAR:
+ *   ItemStack.EMPTY           -> f_41583_
+ *   ItemStack.isEmpty()       -> m_41619_()
+ *   ItemStack.getCount()      -> m_41613_()
+ *   ItemStack.setCount(int)   -> m_41764_(int)
+ *   ItemStack.getMaxStackSize -> m_41741_()
+ *   ItemStack.copy()          -> m_41777_()
  */
 @Pseudo
 @Mixin(targets = "org.violetmoon.quark.base.handler.SortingHandler", remap = false)
@@ -31,7 +39,7 @@ public abstract class QuarkSortingSafetyMixin {
     private static int longhaul$countItems(List<ItemStack> stacks) {
         int total = 0;
         for (ItemStack s : stacks) {
-            if (s != null && !s.isEmpty()) total += s.getCount();
+            if (s != null && !s.m_41619_()) total += s.m_41613_();
         }
         return total;
     }
@@ -46,13 +54,13 @@ public abstract class QuarkSortingSafetyMixin {
 
         List<ItemStack> out = new ArrayList<>();
         for (ItemStack s : rawStacks) {
-            if (s == null || s.isEmpty()) continue;
-            int maxAllowed = Math.max(1, Math.min(s.getMaxStackSize(), minSlotLimit));
-            int rem = s.getCount();
+            if (s == null || s.m_41619_()) continue;
+            int maxAllowed = Math.max(1, Math.min(s.m_41741_(), minSlotLimit));
+            int rem = s.m_41613_();
             while (rem > 0) {
                 int take = Math.min(rem, maxAllowed);
-                ItemStack part = s.copy();
-                part.setCount(take);
+                ItemStack part = s.m_41777_();
+                part.m_41764_(take);
                 out.add(part);
                 rem -= take;
             }
@@ -61,13 +69,13 @@ public abstract class QuarkSortingSafetyMixin {
     }
 
     private static boolean longhaul$insertAnywhere(IItemHandler inventory, List<Integer> slots, ItemStack stack) {
-        ItemStack rem = stack.copy();
+        ItemStack rem = stack.m_41777_();
         for (int slot : slots) {
-            if (rem.isEmpty()) return true;
+            if (rem.m_41619_()) return true;
             if (!inventory.isItemValid(slot, rem)) continue;
             rem = inventory.insertItem(slot, rem, false);
         }
-        return rem.isEmpty();
+        return rem.m_41619_();
     }
 
     @Inject(method = "setInventory", at = @At("HEAD"), cancellable = true, require = 0)
@@ -89,10 +97,10 @@ public abstract class QuarkSortingSafetyMixin {
             if (longhaul$isLocked(i, lockedSlots)) continue;
             unlockedSlots.add(i);
             ItemStack inSlot = inventory.getStackInSlot(i);
-            snapshot.add(inSlot.isEmpty() ? ItemStack.EMPTY : inSlot.copy());
-            if (!inSlot.isEmpty()) {
-                ItemStack simExtract = inventory.extractItem(i, inSlot.getCount(), true);
-                if (simExtract.isEmpty() || simExtract.getCount() != inSlot.getCount()) {
+            snapshot.add(inSlot.m_41619_() ? ItemStack.f_41583_ : inSlot.m_41777_());
+            if (!inSlot.m_41619_()) {
+                ItemStack simExtract = inventory.extractItem(i, inSlot.m_41613_(), true);
+                if (simExtract.m_41619_() || simExtract.m_41613_() != inSlot.m_41613_()) {
                     // Container refuses clean extraction (e.g. locked/custom SlotItemHandler); leave untouched.
                     cir.setReturnValue(InteractionResult.SUCCESS);
                     return;
@@ -121,7 +129,7 @@ public abstract class QuarkSortingSafetyMixin {
         for (int k = 0; k < normalized.size(); k++) {
             int slot = unlockedSlots.get(k);
             ItemStack target = normalized.get(k);
-            if (!inventory.isItemValid(slot, target) || target.getCount() > inventory.getSlotLimit(slot)) {
+            if (!inventory.isItemValid(slot, target) || target.m_41613_() > inventory.getSlotLimit(slot)) {
                 cir.setReturnValue(InteractionResult.SUCCESS);
                 return;
             }
@@ -133,12 +141,12 @@ public abstract class QuarkSortingSafetyMixin {
         for (int k = 0; k < unlockedSlots.size(); k++) {
             int slot = unlockedSlots.get(k);
             ItemStack cur = inventory.getStackInSlot(slot);
-            if (cur.isEmpty()) continue;
-            ItemStack pulled = inventory.extractItem(slot, Math.max(cur.getCount(), inventory.getSlotLimit(slot)), false);
-            if (!pulled.isEmpty()) {
+            if (cur.m_41619_()) continue;
+            ItemStack pulled = inventory.extractItem(slot, Math.max(cur.m_41613_(), inventory.getSlotLimit(slot)), false);
+            if (!pulled.m_41619_()) {
                 extractedBackup.add(pulled);
             }
-            if (!inventory.getStackInSlot(slot).isEmpty()) {
+            if (!inventory.getStackInSlot(slot).m_41619_()) {
                 extractFailed = true;
                 break;
             }
@@ -155,8 +163,8 @@ public abstract class QuarkSortingSafetyMixin {
         List<ItemStack> leftovers = new ArrayList<>();
         for (int k = 0; k < normalized.size(); k++) {
             int slot = unlockedSlots.get(k);
-            ItemStack rem = inventory.insertItem(slot, normalized.get(k).copy(), false);
-            if (!rem.isEmpty()) {
+            ItemStack rem = inventory.insertItem(slot, normalized.get(k).m_41777_(), false);
+            if (!rem.m_41619_()) {
                 leftovers.add(rem);
             }
         }
@@ -166,15 +174,15 @@ public abstract class QuarkSortingSafetyMixin {
                 // Full rollback: clear any newly inserted items and restore original snapshot.
                 for (int slot : unlockedSlots) {
                     ItemStack cur = inventory.getStackInSlot(slot);
-                    if (!cur.isEmpty()) {
-                        inventory.extractItem(slot, Math.max(cur.getCount(), inventory.getSlotLimit(slot)), false);
+                    if (!cur.m_41619_()) {
+                        inventory.extractItem(slot, Math.max(cur.m_41613_(), inventory.getSlotLimit(slot)), false);
                     }
                 }
                 for (int k = 0; k < unlockedSlots.size(); k++) {
                     ItemStack orig = snapshot.get(k);
-                    if (orig.isEmpty()) continue;
-                    ItemStack rem = inventory.insertItem(unlockedSlots.get(k), orig.copy(), false);
-                    if (!rem.isEmpty()) {
+                    if (orig.m_41619_()) continue;
+                    ItemStack rem = inventory.insertItem(unlockedSlots.get(k), orig.m_41777_(), false);
+                    if (!rem.m_41619_()) {
                         longhaul$insertAnywhere(inventory, unlockedSlots, rem);
                     }
                 }
