@@ -3,7 +3,7 @@
 API pins are not blindly treated as version constraints; actual Forge jar dependencies
 are inspected separately via inspect_alpha.py and server smoke tests.
 """
-import argparse, concurrent.futures, hashlib, io, json, pathlib, re, shutil, subprocess, time, tomllib, urllib.request, zipfile
+import argparse, concurrent.futures, hashlib, io, json, pathlib, re, shutil, subprocess, threading, time, tomllib, urllib.request, zipfile
 from audit_mods import get
 from inspect_alpha import fits
 
@@ -36,6 +36,14 @@ DIR = R / 'assembly/mods'
 DIR.mkdir(parents=True, exist_ok=True)
 RP_DIR = R / 'assembly/resourcepacks'
 RP_DIR.mkdir(parents=True, exist_ok=True)
+
+_PRINT_LOCK = threading.Lock()
+
+
+def _fmt_elapsed(seconds: float) -> str:
+    s = max(0, int(seconds))
+    m, sec = divmod(s, 60)
+    return f'{m:02d}:{sec:02d}'
 
 BASE_ROOTS = '''create create-steam-n-rails createaddition create-enchantment-industry
 create-connected create-deco slice-and-dice create-central-kitchen valkyrien-skies
@@ -76,6 +84,7 @@ def resolve_profile(profile_path: pathlib.Path):
     by_pid = {r['project_id']: r for r in dg_projects}
     known = {}
     work = [(s, 'profile') for s in roots]
+    print(f'[Resolving] Checking {len(work)} root mod(s) and dependencies...', flush=True)
     while work:
         slug, parent = work.pop(0)
         row = by_slug.get(slug) or by_pid.get(slug)
@@ -140,6 +149,8 @@ def resolve_profile(profile_path: pathlib.Path):
             'files': v['files'],
             'client_only': meta['server_side'] == 'unsupported' or meta['slug'] in client,
         }
+        if len(known) % 25 == 0:
+            print(f'  [Resolving] {len(known)} mods resolved (queue: {len(work)})...', flush=True)
         for d in v['dependencies']:
             if d['dependency_type'] != 'required':
                 continue
@@ -207,10 +218,11 @@ def resolve_resourcepacks(profile_path: pathlib.Path):
         })
     return out
 
-def download_resourcepack(row):
+def download_resourcepack(row, idx=None, total=None, start_ts=None):
     f = select_rp_file(row)
     p = RP_DIR / f['filename']
-    if not p.exists():
+    was_cached = p.exists()
+    if not was_cached:
         p.write_bytes(fetch_url_bytes(f['url'], timeout=300))
     b = p.read_bytes()
     actual_sha512 = hashlib.sha512(b).hexdigest()
@@ -234,13 +246,21 @@ def download_resourcepack(row):
                     row['songpack_name'] = m.group(1).strip()
     except Exception:
         pass
-    print('RP', row['slug'], row['version'], row.get('songpack_name', ''), flush=True)
+    tag = 'cached' if was_cached else 'downloaded'
+    with _PRINT_LOCK:
+        if idx is not None and total:
+            pct = int(idx * 100 / max(1, total))
+            el = f' [{_fmt_elapsed(time.monotonic() - start_ts)}]' if start_ts is not None else ''
+            print(f'  [RP {idx}/{total} {pct:3d}%]{el} {tag}: {row["slug"]} {row["version"]} {row.get("songpack_name", "")}', flush=True)
+        else:
+            print('RP', row['slug'], row['version'], row.get('songpack_name', ''), flush=True)
     return row
 
-def download_one(row):
+def download_one(row, counter=None, total=None, start_ts=None):
     f = select_file(row)
     p = DIR / f['filename']
-    if not p.exists():
+    was_cached = p.exists()
+    if not was_cached:
         p.write_bytes(fetch_url_bytes(f['url'], timeout=300))
     b = p.read_bytes()
     actual_sha512 = hashlib.sha512(b).hexdigest()
@@ -256,7 +276,17 @@ def download_one(row):
     if row.get('source') in ('github', 'external'):
         assert supports_forge_47410({'files': [f]}), f'Incompatible Forge 47.4.10 range in {p}'
     row['selected_file'] = f
-    print(row['slug'], row['version'], flush=True)
+    with _PRINT_LOCK:
+        if counter is not None and total:
+            counter[0] += 1
+            done = counter[0]
+            pct = int(done * 100 / max(1, total))
+            el = f' [{_fmt_elapsed(time.monotonic() - start_ts)}]' if start_ts is not None else ''
+            if not was_cached or done == total or done == 1 or done % 25 == 0:
+                tag = 'cached' if was_cached else f'downloaded ({len(b)/1024:.0f} KB)'
+                print(f'  [{done}/{total} {pct:3d}%]{el} {tag}: {row["slug"]} {row["version"]}', flush=True)
+        else:
+            print(row['slug'], row['version'], flush=True)
     return row
 
 def seed_from_dir(seed_dir: pathlib.Path, target_dir: pathlib.Path, ext: str):
@@ -315,8 +345,14 @@ def main():
             row['selected_file'] = select_rp_file(row)
             rp_out.append(row)
     else:
-        out = list(concurrent.futures.ThreadPoolExecutor(max_workers=3).map(download_one, mods))
-        rp_out = list(concurrent.futures.ThreadPoolExecutor(max_workers=2).map(download_resourcepack, rps))
+        dl_start = time.monotonic()
+        total_mods = len(mods)
+        counter = [0]
+        print(f'[Downloading/Verifying] {total_mods} mod(s) and {len(rps)} resourcepack(s)...', flush=True)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+            out = list(ex.map(lambda r: download_one(r, counter, total_mods, dl_start), mods))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+            rp_out = list(ex.map(lambda pair: download_resourcepack(pair[1], pair[0], len(rps), dl_start), enumerate(rps, 1)))
     lock_out_path = pathlib.Path(args.lock_out)
     lock_out_path.parent.mkdir(parents=True, exist_ok=True)
     lock_out_path.write_text(json.dumps({

@@ -221,6 +221,69 @@ def hash_tree(root: pathlib.Path) -> str:
     return h.hexdigest()
 
 
+def _fmt_elapsed(seconds: float) -> str:
+    s = max(0, int(seconds))
+    m, sec = divmod(s, 60)
+    return f'{m:02d}:{sec:02d}'
+
+
+def _is_tty() -> bool:
+    try:
+        return sys.stdout.isatty()
+    except Exception:
+        return False
+
+
+class ProgressReporter:
+    """Renders compact live progress bars on TTY and clean milestone lines in logs."""
+
+    def __init__(self, label: str, total: int, step_every: int = 25):
+        self.label = label
+        self.total = max(1, int(total))
+        self.step_every = max(1, int(step_every))
+        self.start = time.monotonic()
+        self.last_draw = 0.0
+        self.tty = _is_tty()
+        self._has_line = False
+
+    def update(self, current: int, detail: str = ''):
+        now = time.monotonic()
+        done = current >= self.total
+        if not done and (now - self.last_draw) < 0.12 and (current % self.step_every) != 0 and current != 1:
+            return
+        self.last_draw = now
+        pct = min(100, int(current * 100 / self.total))
+        bar_w = 22
+        filled = int(bar_w * pct / 100)
+        bar = '#' * filled + '-' * (bar_w - filled)
+        el = _fmt_elapsed(now - self.start)
+        tail = f' | {detail[:42]}' if detail else ''
+        line = f'  [{bar}] {current}/{self.total} ({pct:3d}%) [{el}]{tail}'
+        if self.tty:
+            sys.stdout.write('\r' + line.ljust(96)[:96])
+            if done:
+                sys.stdout.write('\n')
+            sys.stdout.flush()
+            self._has_line = not done
+        else:
+            if done or current == 1 or (current % self.step_every) == 0:
+                print(line, flush=True)
+
+    def log(self, msg: str):
+        if self._has_line:
+            sys.stdout.write('\n')
+            self._has_line = False
+        print(msg, flush=True)
+
+    def finish(self, summary: str = ''):
+        if self._has_line:
+            sys.stdout.write('\n')
+            sys.stdout.flush()
+            self._has_line = False
+        if summary:
+            print(f'  -> {self.label}: {summary} ({_fmt_elapsed(time.monotonic() - self.start)})', flush=True)
+
+
 def run_step(cmd, cwd=REPO_ROOT):
     print('>', ' '.join(str(c) for c in cmd), flush=True)
     subprocess.run([str(c) for c in cmd], cwd=str(cwd), check=True)
@@ -431,15 +494,22 @@ def sync_optional_mods(instance_dir: pathlib.Path, mods_dir: pathlib.Path, mode:
             selected.append(a)
 
         discovered_dep_pids: set[int] = set()
-        for addon in selected:
+        opt_prog = ProgressReporter('Optional addons', len(selected), step_every=1) if selected else None
+        for opt_idx, addon in enumerate(selected, 1):
             name = addon.get('name') or addon.get('mod_id') or 'Addon'
+            if opt_prog:
+                opt_prog.update(opt_idx, name)
             if any(_addon_matches_jar(addon, p.name.lower()) for p in existing_inst):
                 continue
             cached_match = next((p for p in existing_opt if _addon_matches_jar(addon, p.name.lower())), None)
             if cached_match is not None:
                 if not dry_run:
                     shutil.copy2(cached_match, mods_dir / cached_match.name)
-                print(f'  + Installed cached optional mod: {cached_match.name}', flush=True)
+                msg = f'  + Installed cached optional mod: {cached_match.name}'
+                if opt_prog:
+                    opt_prog.log(msg)
+                else:
+                    print(msg, flush=True)
                 copied += 1
                 continue
 
@@ -447,12 +517,19 @@ def sync_optional_mods(instance_dir: pathlib.Path, mods_dir: pathlib.Path, mode:
             for dpid in dep_pids:
                 discovered_dep_pids.add(dpid)
             if not urls or not target_name:
-                print(f'! Auto-resolve unavailable for {name}. Download Forge 1.20.1 JAR manually -> {addon.get("url")}', flush=True)
-                print(f'  Drop it into: {opt_dir}  (or {mods_dir})', flush=True)
+                msg = f'! Auto-resolve unavailable for {name}. Download Forge 1.20.1 JAR manually -> {addon.get("url")}\n  Drop it into: {opt_dir}  (or {mods_dir})'
+                if opt_prog:
+                    opt_prog.log(msg)
+                else:
+                    print(msg, flush=True)
                 continue
 
             if dry_run:
-                print(f'  [dry-run] Would download {target_name} from {urls[0]}', flush=True)
+                msg = f'  [dry-run] Would download {target_name} from {urls[0]}'
+                if opt_prog:
+                    opt_prog.log(msg)
+                else:
+                    print(msg, flush=True)
                 continue
 
             jar_bytes = None
@@ -466,8 +543,11 @@ def sync_optional_mods(instance_dir: pathlib.Path, mods_dir: pathlib.Path, mode:
                     continue
 
             if not jar_bytes:
-                print(f'! Could not download {name} automatically (Cloudflare/CDN blocked). Manual URL: {addon.get("url")}', flush=True)
-                print(f'  Drop JAR into: {opt_dir}  (or {mods_dir})', flush=True)
+                msg = f'! Could not download {name} automatically (Cloudflare/CDN blocked). Manual URL: {addon.get("url")}\n  Drop JAR into: {opt_dir}  (or {mods_dir})'
+                if opt_prog:
+                    opt_prog.log(msg)
+                else:
+                    print(msg, flush=True)
                 continue
 
             opt_dir.mkdir(parents=True, exist_ok=True)
@@ -478,7 +558,14 @@ def sync_optional_mods(instance_dir: pathlib.Path, mods_dir: pathlib.Path, mode:
             existing_inst.append(mods_dir / target_name)
             downloaded += 1
             copied += 1
-            print(f'  + Downloaded & installed optional mod: {target_name} ({len(jar_bytes) / 1024:.1f} KB)', flush=True)
+            msg = f'  + Downloaded & installed optional mod: {target_name} ({len(jar_bytes) / 1024:.1f} KB)'
+            if opt_prog:
+                opt_prog.log(msg)
+            else:
+                print(msg, flush=True)
+
+        if opt_prog:
+            opt_prog.finish(f'{len(selected)} checked, {downloaded} downloaded, {copied} installed')
 
         # If DOOMED reported required dependency project IDs not covered by name, try fetching them too
         known_pids = {int(a['curseforge_project_id']) for a in addons if a.get('curseforge_project_id')}
@@ -607,6 +694,7 @@ def main():
     ap.add_argument('--dry-run', action='store_true', help='Show what would change without modifying instance files')
     args = ap.parse_args()
 
+    sync_start = time.monotonic()
     instance_dir = resolve_instance_dir(args.instance)
     if not instance_dir.exists():
         raise SystemExit(f'Instance directory does not exist: {instance_dir}')
@@ -615,10 +703,15 @@ def main():
     if args.pull:
         try_git_pull()
 
+    print('\n[1/7] Generating local structures, worldgen & quests...', flush=True)
     if not args.no_regen:
         run_step([sys.executable, str(R / 'tools/generate_structures.py')])
         run_step([sys.executable, str(R / 'tools/generate_worldgen.py')])
         run_step([sys.executable, str(R / 'tools/generate_alpha_quests.py')])
+    else:
+        print('  -> Skipped (--no-regen)', flush=True)
+
+    print('\n[2/7] Checking lock & resolving mod dependencies...', flush=True)
 
     sync_meta = {}
     if SYNC_META.exists():
@@ -754,6 +847,7 @@ def main():
             rp_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Sync mods from lock
+    print('\n[3/7] Syncing mods & resourcepacks into instance...', flush=True)
     desired_mods = {}
     copied_mods = 0
     copied_mod_bytes = 0
@@ -766,7 +860,10 @@ def main():
             desired_mods[f['filename']] = f
 
         missing_local_cache = []
-        for fname, fmeta in desired_mods.items():
+        mod_items = list(desired_mods.items())
+        mod_prog = ProgressReporter('Mods verified/synced', len(mod_items), step_every=40)
+        for m_idx, (fname, fmeta) in enumerate(mod_items, 1):
+            mod_prog.update(m_idx, fname)
             dst = mods_dir / fname
             expected_sha512 = (fmeta.get('hashes') or {}).get('sha512')
             expected_size = fmeta.get('size')
@@ -785,6 +882,7 @@ def main():
                 shutil.copy2(src, dst)
             copied_mods += 1
             copied_mod_bytes += src.stat().st_size
+        mod_prog.finish(f'{len(mod_items)} checked, {copied_mods} updated')
 
         if missing_local_cache:
             print(f'! {len(missing_local_cache)} mod(s) missing from assembly/mods/ cache. Downloading missing via --from-lock...', flush=True)
@@ -863,6 +961,7 @@ def main():
                 removed_mods += 1
 
     # 3. Build/sync longhaul-runtime-*.jar incrementally
+    print('\n[4/7] Checking & building longhaul-runtime JAR...', flush=True)
     rt_src_hash = hash_tree(R / 'runtime-mod/src') + ':' + sha256_file(R / 'tools/build_runtime.py')
     existing_rt = sorted(mods_dir.glob('longhaul-runtime-*.jar'))
     cached_rt = sorted(RUNTIME_OUT_DIR.glob('longhaul-runtime-*.jar')) if RUNTIME_OUT_DIR.exists() else []
@@ -909,20 +1008,26 @@ def main():
             copied_rt = True
 
     # 4. Delta-sync overrides/ (configs, kubejs, heracles quests, defaultconfigs, etc.)
+    print('\n[5/7] Delta-syncing configs, scripts & quests (overrides/)...', flush=True)
     SEED_IF_MISSING_OVERRIDES = {
         'config/xaerominimap.txt',
         'config/xaeroworldmap.txt',
     }
     overrides_root = R / 'overrides'
+    override_files = [
+        p for p in sorted(overrides_root.rglob('*'))
+        if p.is_file()
+        and not p.relative_to(overrides_root).as_posix().startswith('mods/longhaul-runtime-')
+        and '99_integration' not in p.name
+        and p.suffix not in {'.log', '.dat'}
+    ]
     desired_overrides = set()
     copied_overrides = 0
     copied_override_bytes = 0
-    for src in sorted(overrides_root.rglob('*')):
-        if not src.is_file():
-            continue
+    ovr_prog = ProgressReporter('Overrides delta-synced', len(override_files), step_every=400)
+    for o_idx, src in enumerate(override_files, 1):
         rel = src.relative_to(overrides_root).as_posix()
-        if rel.startswith('mods/longhaul-runtime-') or '99_integration' in src.name or src.suffix in {'.log', '.dat'}:
-            continue
+        ovr_prog.update(o_idx, rel)
         desired_overrides.add(rel)
         dst = instance_dir / rel
         if rel in SEED_IF_MISSING_OVERRIDES and dst.exists():
@@ -934,6 +1039,7 @@ def main():
             shutil.copy2(src, dst)
         copied_overrides += 1
         copied_override_bytes += src.stat().st_size
+    ovr_prog.finish(f'{len(override_files)} scanned, {copied_overrides} updated')
 
     removed_overrides = 0
     for old_rel in sorted(set(state.get('managed_overrides', [])) - desired_overrides):
@@ -994,11 +1100,13 @@ def main():
             opt_mode = 'none'
 
     # 4b. Optional CurseForge addons (download/cache in optional-mods/ and copy to mods/)
+    print('\n[6/7] Processing optional CurseForge addons...', flush=True)
     opt_downloaded, opt_copied = sync_optional_mods(
         instance_dir, mods_dir, opt_mode, args.include_optional_mods, args.server, args.dry_run
     )
 
     # 4c. Quarantine empty/NUL/truncated .toml configs left by prior crashes
+    print('\n[7/7] Verifying TOML configs & finalizing sync...', flush=True)
     corrupt_tomls = quarantine_corrupt_toml_configs(instance_dir, args.dry_run)
 
     # Check remaining missing CurseForge optional addons (quiet hint only for missing required deps unless mode=none)
@@ -1022,7 +1130,7 @@ def main():
 
     mb_mods = copied_mod_bytes / (1024 * 1024)
     kb_ovr = copied_override_bytes / 1024
-    print('\n=== Delta Sync Complete ===')
+    print(f'\n=== Delta Sync Complete ({_fmt_elapsed(time.monotonic() - sync_start)}) ===')
     print(f'Instance:          {instance_dir}')
     print(f'Mods updated:      {copied_mods} ({mb_mods:.2f} MB), removed obsolete: {removed_mods}')
     print(f'Optional addons:   {opt_downloaded} downloaded, {opt_copied} installed')

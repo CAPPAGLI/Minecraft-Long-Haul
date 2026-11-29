@@ -258,10 +258,10 @@ test('all Heracles quests form an acyclic DAG with zero dangling dependencies an
   });
 
   const groupsTxt = fs.readFileSync(path.join(__dirname, '../overrides/config/heracles/groups.txt'), 'utf8');
-  const groupLines = groupsTxt.trim().split('\n').filter(Boolean);
+  const groupLines = groupsTxt.trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   assert(groupLines.length >= 60, 'expected >= 60 Heracles groups, got ' + groupLines.length);
-  assert(groupsTxt.includes('14 · DOOMED: Хардкор-выживание\n') || groupsTxt.trim().endsWith('14 · DOOMED: Хардкор-выживание'));
-  assert(!groupsTxt.includes('14 · DOOMED: Хардкор-выживание (Опционально)'));
+  assert(groupLines.includes('14 · DOOMED: Хардкор-выживание'));
+  assert(!groupLines.includes('14 · DOOMED: Хардкор-выживание (Опционально)'));
   const terrJs = fs.readFileSync(path.join(__dirname, '../overrides/kubejs/server_scripts/26_hard_features_and_territory.js'), 'utf8');
   assert(terrJs.includes("'ch14'") && terrJs.includes("'ch61'") && terrJs.includes("computeBorder(totalMain, effectiveUnlocked)"));
 });
