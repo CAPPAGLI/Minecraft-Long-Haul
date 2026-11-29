@@ -73,12 +73,40 @@ def main():
     if not java and not javac:
         raise RuntimeError('No Java 17 runtime or compiler found in PATH, JAVA_HOME, or runtime/')
 
-    cp = []
-    for jar in sorted(lib_root.rglob('*.jar')):
+    all_lib_jars = [
+        jar for jar in sorted(lib_root.rglob('*.jar'))
+        if not (
+            jar.name.endswith('-slim.jar')
+            or jar.name.endswith('-extra.jar')
+            or jar.name.endswith('-mappings.jar')
+            or jar.name.endswith('-installer.jar')
+        )
+    ]
+    has_mc_1201 = any(
+        'client-1.20.1-' in j.name or '/1.20.1/' in j.as_posix()
+        for j in all_lib_jars
+        if 'client-' in j.name or '/net/minecraft/' in j.as_posix()
+    )
+    has_forge_47410 = any(
+        '47.4.10' in j.as_posix()
+        for j in all_lib_jars
+        if 'forge-' in j.name or '/net/minecraftforge/forge/' in j.as_posix()
+    )
+
+    priority_cp = []
+    other_cp = []
+    for jar in all_lib_jars:
+        pos = jar.as_posix()
         n = jar.name
-        if n.endswith('-slim.jar') or n.endswith('-extra.jar') or n.endswith('-mappings.jar') or n.endswith('-installer.jar'):
+        if has_mc_1201 and ('/net/minecraft/client/' in pos or n.startswith('client-')) and '1.20.1' not in pos:
             continue
-        cp.append(str(jar))
+        if has_forge_47410 and ('/net/minecraftforge/forge/' in pos or n.startswith('forge-1.')) and '47.4.10' not in pos:
+            continue
+        if '1.20.1' in pos or '47.4.10' in pos:
+            priority_cp.append(str(jar))
+        else:
+            other_cp.append(str(jar))
+    cp = priority_cp + other_cp
     if not any('mixin-' in p for p in cp) or not any('javafmllanguage-' in p for p in cp):
         raise RuntimeError(f'Missing mixin/javafmllanguage in libraries at {lib_root}')
 
@@ -112,15 +140,35 @@ def main():
             continue
         java_sources.append(str(p))
 
+    def _arg_quote(val: str) -> str:
+        norm = val.replace('\\', '/')
+        return '"' + norm.replace('"', '\\"') + '"'
+
+    cp_arg = os.pathsep.join(p.replace('\\', '/') for p in cp)
+    argfile = R / '.cache/javac.args'
+    argfile.parent.mkdir(parents=True, exist_ok=True)
+    target_flags = ['--release', '17'] if javac else ['-17']
+    common_args = [
+        *target_flags,
+        '-encoding', 'UTF-8',
+        '-proc:none',
+        '-cp',
+        _arg_quote(cp_arg),
+        '-d',
+        _arg_quote(str(classes)),
+        *(_arg_quote(s) for s in java_sources),
+    ]
+    argfile.write_text('\n'.join(common_args) + '\n', encoding='utf-8')
+
     if javac:
-        subprocess.run([javac, '--release', '17', '-encoding', 'UTF-8', '-proc:none', '-cp', os.pathsep.join(cp), '-d', str(classes), *java_sources], check=True)
+        subprocess.run([javac, '-J-Dfile.encoding=UTF-8', f'@{argfile}'], check=True)
     else:
         compiler = R / '.cache/ecj.jar'
         compiler.parent.mkdir(exist_ok=True)
         if not compiler.exists():
             with urllib.request.urlopen('https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.33.0/ecj-3.33.0.jar', timeout=60) as r:
                 compiler.write_bytes(r.read())
-        subprocess.run([java, '-Xmx256m', '-jar', str(compiler), '-17', '-encoding', 'UTF-8', '-proc:none', '-cp', os.pathsep.join(cp), '-d', str(classes), *java_sources], check=True)
+        subprocess.run([java, '-Xmx256m', '-Dfile.encoding=UTF-8', '-jar', str(compiler), f'@{argfile}'], check=True)
 
     mods_toml = tomllib.loads((src / 'main/resources/META-INF/mods.toml').read_text(encoding='utf-8'))
     version = mods_toml['mods'][0]['version']
