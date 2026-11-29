@@ -48,7 +48,7 @@ def main():
                 'fileSize': f['size'],
             })
         else:
-            assert mod.get('source') in ('github', 'external'), f['url']
+            assert mod.get('source') in ('github', 'external', 'curseforge'), f['url']
             bundled_external_jars.append((p, f'overrides/mods/{f["filename"]}'))
 
     default_songpack = None

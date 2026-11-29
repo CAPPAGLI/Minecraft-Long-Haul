@@ -398,7 +398,10 @@ test('alpha20 profile adds safe optimization/animation/graphics mods and wires /
     'studious-keybinds must be pinned in alpha20 external_mods');
   assert(cli.has('seamless-loading-screen') && cli.has('studious-keybinds'),
     'seamless-loading-screen and studious-keybinds must be in client_only');
+  const pkgPy = fs.readFileSync(path.join(__dirname, 'package_alpha.py'), 'utf8');
   const asmPy = fs.readFileSync(path.join(__dirname, 'assemble_alpha.py'), 'utf8');
+  assert(pkgPy.includes("'curseforge'") && asmPy.includes("'curseforge'"),
+    'package_alpha.py and assemble_alpha.py must allow curseforge external_mods');
   assert(!/\bchunky\b/.test(asmPy.split('BASE_ROOTS')[1].split("'''.split()")[0]), 'chunky must remain excluded from BASE_ROOTS due to Distant Horizons conflict');
 
   const dhToml = fs.readFileSync(path.join(__dirname, '../overrides/config/DistantHorizons.toml'), 'utf8');
