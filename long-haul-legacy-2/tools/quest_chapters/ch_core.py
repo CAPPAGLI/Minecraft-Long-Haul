@@ -580,7 +580,7 @@ def build_core_chapters():
         'sample_return': 'longhaul:ore_concentrate',
     }
     UNTRACKED_VEHICLE_TYPES = {'vehicle_delivery', 'scheduled_train', 'vehicle_trial'}
-    catalog = json.loads((R / 'design/quest-catalog.json').read_text())['quests']
+    catalog = json.loads((R / 'design/quest-catalog.json').read_text(encoding='utf-8'))['quests']
     catalog_ids = {q['id'] for q in catalog}
     REGION_ROW_ORDER = ['forest', 'farm', 'mine', 'port', 'badlands', 'smelter', 'wetland', 'machine']
     ENG_ROW_ORDER = ['throughput', 'train', 'road', 'water', 'air', 'supply', 'cc', 'repair']
@@ -951,6 +951,7 @@ def build_core_chapters():
 
     (O / 'kubejs/startup_scripts/02_quest_catalog.js').write_text(
         '// Auto-generated from design/quest-catalog.json by tools/generate_alpha_quests.py\n'
-        'global.LHQuestCatalog = ' + json.dumps(compact_catalog, ensure_ascii=False) + ';\n'
+        'global.LHQuestCatalog = ' + json.dumps(compact_catalog, ensure_ascii=False) + ';\n',
+        encoding='utf-8',
     )
     return len(compact_catalog)

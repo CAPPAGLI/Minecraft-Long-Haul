@@ -13,6 +13,7 @@ Replaces the ~30-minute GitHub Actions build:
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -28,7 +29,10 @@ LAST_INSTANCE_FILE = R / '.cache/last_instance.txt'
 
 def run_step(cmd, cwd=REPO_ROOT):
     print('>', ' '.join(str(c) for c in cmd), flush=True)
-    subprocess.run([str(c) for c in cmd], cwd=str(cwd), check=True)
+    env = os.environ.copy()
+    env.setdefault('PYTHONUTF8', '1')
+    env.setdefault('PYTHONIOENCODING', 'utf-8')
+    subprocess.run([str(c) for c in cmd], cwd=str(cwd), env=env, check=True)
 
 
 def detect_libs_dir(instance_dir: pathlib.Path | None, explicit_libs: str | None) -> pathlib.Path | None:

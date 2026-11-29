@@ -26,7 +26,7 @@ while True:
  if not new:break
  for p in new:reachable.add(p['output']);remaining.remove(p)
 assert not remaining,remaining
-(D/'economy-recipes.spec.json').write_text(json.dumps({'status':'design_only','initial_resources':sorted(base),'recipes':recipes,'reachability_test':'passed_for_material_graph_only','not_tested':['Minecraft recipes','site placement','game balance','currency arbitrage','runtime']},ensure_ascii=False,indent=2)+'\n')
+(D/'economy-recipes.spec.json').write_text(json.dumps({'status':'design_only','initial_resources':sorted(base),'recipes':recipes,'reachability_test':'passed_for_material_graph_only','not_tested':['Minecraft recipes','site placement','game balance','currency arbitrage','runtime']},ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
 
 qs=[]
 def add(qid,chapter,title,typ,conditions,stage=1,optional=True):
@@ -100,8 +100,8 @@ for i,(title,typ,cond) in enumerate(expeditions,1):add(f'expedition_{i:02}','Л�
 assert len(qs)==240,len(qs)
 assert len({q['id'] for q in qs})==240
 assert all(q['verification_type']!='inventory' for q in qs if 'Инженер' in q['chapter'])
-(D/'quest-catalog.json').write_text(json.dumps({'status':'design_only_not_installed','quests':qs},ensure_ascii=False,indent=2)+'\n')
-with (D/'quest-catalog.csv').open('w') as f:
+(D/'quest-catalog.json').write_text(json.dumps({'status':'design_only_not_installed','quests':qs},ensure_ascii=False,indent=2)+'\n', encoding='utf-8')
+with (D/'quest-catalog.csv').open('w', encoding='utf-8', newline='') as f:
  w=csv.writer(f);w.writerow(['ID','Глава','Название','Этап','Проверка','Статус','Условия'])
  for q in qs:w.writerow([q['id'],q['chapter'],q['title'],q['stage'],q['verification_type'],q['status'],json.dumps(q['conditions'],ensure_ascii=False)])
 print('240 quest specifications, material-graph bootstrap reachability passed. Minecraft runtime NOT implemented/tested.')

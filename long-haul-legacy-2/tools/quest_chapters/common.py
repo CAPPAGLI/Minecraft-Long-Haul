@@ -55,9 +55,9 @@ def assert_not_banned(item_id: str, context: str):
 def put(p: pathlib.Path, obj, compact: bool = False):
     p.parent.mkdir(parents=True, exist_ok=True)
     if compact:
-        p.write_text(json.dumps(obj, ensure_ascii=False, separators=(',', ':')) + '\n')
+        p.write_text(json.dumps(obj, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     else:
-        p.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + '\n')
+        p.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
 def adv(rel_path: str, xp: int = 15):

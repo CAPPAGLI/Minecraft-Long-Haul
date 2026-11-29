@@ -16,7 +16,7 @@ from .common import (
 )
 
 VERIFIED_PATH = pathlib.Path(__file__).resolve().parent / 'verified_items.json'
-VERIFIED_DB = json.loads(VERIFIED_PATH.read_text())
+VERIFIED_DB = json.loads(VERIFIED_PATH.read_text(encoding='utf-8'))
 
 # Exact lookup set for sanity checks
 ALL_VERIFIED_SET = {it for ents in VERIFIED_DB.values() for it, _ in ents}

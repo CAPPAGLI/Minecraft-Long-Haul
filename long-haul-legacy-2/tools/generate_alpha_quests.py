@@ -33,7 +33,7 @@ def main():
 
     # Sort groups numerically by leading "NN · ..." prefix
     ordered_groups = sorted(GROUP_ORDER, key=lambda g: (int(g.split(' ')[0]) if g[:2].isdigit() else 999, g))
-    (O / 'config/heracles/groups.txt').write_text('\n'.join(ordered_groups) + '\n')
+    (O / 'config/heracles/groups.txt').write_text('\n'.join(ordered_groups) + '\n', encoding='utf-8')
 
     total = len(GENERATED_QUESTS)
     print(f'Generated {total} Heracles quests ({core_count} core + {exp_count} expansion), {catalog_count} catalog quests, {len(ordered_groups)} groups.')

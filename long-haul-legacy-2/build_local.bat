@@ -1,5 +1,8 @@
 @echo off
 setlocal
+set PYTHONUTF8=1
+set PYTHONIOENCODING=utf-8
+set PYTHONUNBUFFERED=1
 cd /d "%~dp0\.."
 where py >nul 2>nul
 if %ERRORLEVEL%==0 (

@@ -46,7 +46,7 @@ def main():
     if not args.skip_forge_install:
         ensure_forge()
 
-    lock = json.loads((R / 'assembly/lock.json').read_text())
+    lock = json.loads((R / 'assembly/lock.json').read_text(encoding='utf-8'))
     mods_dir = S / 'mods'
     if mods_dir.exists():
         shutil.rmtree(mods_dir)
@@ -86,7 +86,7 @@ def main():
     q_dir = R / 'overrides/config/heracles/quests'
     if q_dir.exists():
         for qf in q_dir.glob('*.json'):
-            qd = json.loads(qf.read_text())
+            qd = json.loads(qf.read_text(encoding='utf-8'))
             ico = qd.get('display', {}).get('icon', {}).get('item', {}).get('id')
             if ico:
                 audit_items.add(ico)
@@ -101,12 +101,13 @@ def main():
                         if srw.get('type') == 'heracles:item' and srw.get('item', {}).get('id'):
                             audit_items.add(srw['item']['id'])
     (S / 'kubejs/server_scripts/98_quest_item_audit.js').write_text(
-        'global.LHQuestItemAuditList = ' + json.dumps(sorted(audit_items), separators=(',', ':')) + ';\n'
+        'global.LHQuestItemAuditList = ' + json.dumps(sorted(audit_items), separators=(',', ':')) + ';\n',
+        encoding='utf-8',
     )
     shutil.copy2(R / 'tools/fixtures/99_integration_test.js', S / 'kubejs/server_scripts/99_integration_test.js')
-    (S / 'eula.txt').write_text('eula=true\n')
+    (S / 'eula.txt').write_text('eula=true\n', encoding='utf-8')
 
-    props = (R / 'tools/fixtures/server.properties').read_text()
+    props = (R / 'tools/fixtures/server.properties').read_text(encoding='utf-8')
     world_name = 'smoke-void' if args.mode == 'void' else 'smoke-normal'
     if args.mode == 'normal':
         props = props.replace('level-name=smoke-void', 'level-name=smoke-normal')
@@ -116,7 +117,7 @@ def main():
         lines = [l for l in props.splitlines() if not l.startswith('generator-settings=')]
         lines.append('generator-settings={}')
         props = '\n'.join(lines) + '\n'
-    (S / 'server.properties').write_text(props)
+    (S / 'server.properties').write_text(props, encoding='utf-8')
 
     world_dir = S / world_name
     if world_dir.exists():

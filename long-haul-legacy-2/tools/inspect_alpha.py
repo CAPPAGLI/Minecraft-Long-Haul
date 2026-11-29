@@ -146,7 +146,7 @@ def main():
         'version_range_mismatches': range_mismatches,
         'note': 'Duplicate embedded libs are left to Forge jar-in-jar selection. Runtime ABI compatibility requires Forge server boot.',
     }
-    (R / 'assembly/jar-registry.json').write_text(json.dumps(out, ensure_ascii=False, indent=2) + '\n')
+    (R / 'assembly/jar-registry.json').write_text(json.dumps(out, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print('Top-level JARs:', len(lock['mods']), 'mod IDs including embedded:', len(registry))
     print('Missing:', len(missing), 'Range mismatches:', len(range_mismatches))
     if missing:
