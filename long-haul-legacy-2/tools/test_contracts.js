@@ -1683,4 +1683,100 @@ test('46. Bot expansion bounds on large borders, QuarkSortingSafetyMixin, TaczRe
   assert.equal(transOri.name, 'Транс');
 });
 
+test('47. Hourly bot raids vs players with poorest-player and <5 claims protection', () => {
+  const path = require('path');
+  const ROOT = path.resolve(__dirname, '..');
+  const O = sandbox.global.LHOpenTTD;
+  assert.equal(O.HOURLY_BOT_RAID_INTERVAL_TICKS, 72000, 'hourly raid interval is 72000 ticks (1 hour)');
+  assert.equal(O.MIN_CLAIMS_FOR_BOT_RAID, 5, 'minimum claimed sectors for bot raids is 5');
+
+  const st = O.createInitialState();
+  // Create 3 player companies:
+  // - p_small: 3 claims (< 5), rich cash -> protected by <5 claims
+  // - p_poor:  5 claims (>= 5), low cash/no buildings -> protected as poorest player
+  // - p_rich:  6 claims (>= 5), high cash + factory -> eligible raid target
+  assert(O.companyCreate(st, 'p1', 'psmall', 'SmallCo', 10 * 256, 10 * 256).ok);
+  assert(O.companyCreate(st, 'p2', 'ppoor', 'PoorCo', 20 * 256, 20 * 256).ok);
+  assert(O.companyCreate(st, 'p3', 'prich', 'RichCo', 30 * 256, 30 * 256).ok);
+
+  st.companies.psmall.cash = 10000;
+  for (let i = 1; i <= 2; i++) assert(O.claimOrCaptureSector(st, 'psmall', st.companies.psmall.hqSx + i, st.companies.psmall.hqSz, false).ok);
+  assert.equal(O.countClaims(st, 'psmall'), 3);
+
+  st.companies.ppoor.cash = 3000;
+  for (let i = 1; i <= 4; i++) assert(O.claimOrCaptureSector(st, 'ppoor', st.companies.ppoor.hqSx + i, st.companies.ppoor.hqSz, false).ok);
+  st.companies.ppoor.cash = 100;
+  assert.equal(O.countClaims(st, 'ppoor'), 5);
+
+  st.companies.prich.cash = 15000;
+  for (let i = 1; i <= 5; i++) assert(O.claimOrCaptureSector(st, 'prich', st.companies.prich.hqSx + i, st.companies.prich.hqSz, false).ok);
+  assert(O.buildCompanyBuilding(st, 'prich', st.companies.prich.hqSx + 1, st.companies.prich.hqSz, 'factory', (st.companies.prich.hqSx + 1) * 256, 70, st.companies.prich.hqSz * 256).ok);
+  assert.equal(O.countClaims(st, 'prich'), 6);
+
+  // Protection checks
+  const protSmall = O.getPlayerRaidProtection(st, 'psmall');
+  assert.equal(protSmall.protected, true);
+  assert.equal(protSmall.reason, 'target_too_few_claims');
+
+  const protPoor = O.getPlayerRaidProtection(st, 'ppoor');
+  assert.equal(protPoor.protected, true);
+  assert.equal(protPoor.reason, 'target_among_poorest');
+
+  const protRich = O.getPlayerRaidProtection(st, 'prich');
+  assert.equal(protRich.protected, false);
+
+  // Direct bot raid calls must respect protection
+  st.companies.bot_ironrail.cash = 2000;
+  const rSmall = O.triggerBotMobRaid(st, 'bot_ironrail', 'psmall', 11, 10, 1000);
+  assert.equal(rSmall.ok, false);
+  assert.equal(rSmall.reason, 'target_too_few_claims');
+
+  const rPoor = O.triggerBotMobRaid(st, 'bot_ironrail', 'ppoor', 21, 20, 1000);
+  assert.equal(rPoor.ok, false);
+  assert.equal(rPoor.reason, 'target_among_poorest');
+
+  // Hourly raid scheduler must NOT fire before 72000 ticks
+  const tooEarly = O.tickHourlyBotRaids(st, 71999, { rng: () => 0 });
+  assert.equal(tooEarly.launched, false);
+  assert.equal(tooEarly.reason, 'cooldown');
+
+  // At 72000 ticks (1 hour), bots launch a raid specifically against prich (never psmall or ppoor)
+  const firstHour = O.tickHourlyBotRaids(st, 72000, { rng: () => 0 });
+  assert.equal(firstHour.launched, true);
+  assert.equal(firstHour.targetCid, 'prich');
+  assert.equal(firstHour.raid.isHourlyBotRaid, true);
+  assert.notEqual(firstHour.sx + ',' + firstHour.sz, '30,30', 'hourly raid targets a non-HQ sector');
+
+  // Must not launch a second hourly raid before another hour elapses
+  const beforeSecondHour = O.tickHourlyBotRaids(st, 140000, { rng: () => 0 });
+  assert.equal(beforeSecondHour.launched, false);
+  assert.equal(beforeSecondHour.reason, 'cooldown');
+
+  // If undefended until expiresTick, bot captures the sector
+  const raidedKey = O.sectorKey(firstHour.sx, firstHour.sz);
+  assert.equal(st.claims[raidedKey].owner, 'prich');
+  const resolved = O.tickBotMobRaids(st, firstHour.raid.expiresTick);
+  assert.equal(resolved.length, 1);
+  assert.equal(resolved[0].status, 'breached');
+  assert.equal(resolved[0].captured, true);
+  assert.equal(st.claims[raidedKey].owner, firstHour.botId, 'bot captures sector when hourly raid goes undefended');
+
+  // Second hour (144000 ticks): raid launches again and can be defended
+  const secondHour = O.tickHourlyBotRaids(st, 144000, { rng: () => 0 });
+  assert.equal(secondHour.launched, true);
+  assert.equal(secondHour.targetCid, 'prich');
+  const secKey2 = O.sectorKey(secondHour.sx, secondHour.sz);
+  const cashBeforeDef = st.companies.prich.cash;
+  const defRes = O.resolveBotMobRaid(st, secondHour.raid.id, 'defended');
+  assert.equal(defRes.ok, true);
+  assert.equal(defRes.status, 'defended');
+  assert.equal(st.claims[secKey2].owner, 'prich', 'defended sector stays owned by player');
+  assert(st.companies.prich.cash > cashBeforeDef, 'player earns defense reward');
+
+  // Server script wiring checks
+  const s27 = fs.readFileSync(path.join(ROOT, 'overrides/kubejs/server_scripts/27_openttd_companies.js'), 'utf8');
+  assert(s27.includes('tickHourlyBotRaids') && s27.includes('persistentServerTicks') && s27.includes('getPlayerRaidProtection'),
+    '27_openttd_companies.js wires persistent hourly bot raids and protection status');
+});
+
 console.log(tests + ' model tests passed; Minecraft integration is a separate test.');

@@ -1674,14 +1674,29 @@ function lhAcceptTradeOffer(server, player, offerId, dryRun) {
 function lhSpawnBotMobRaids(server, st) {
   if (!server || !st || !Array.isArray(st.activeMobRaids)) return 0;
   var spawnedRaids = 0;
+  var plist = server.players || [];
   for (var i = 0; i < st.activeMobRaids.length; i++) {
     var raid = st.activeMobRaids[i];
-    if (!raid || raid.status !== 'active' || raid.spawnedInWorld) continue;
+    if (!raid || raid.status !== 'active') continue;
     var dim = raid.dimension || 'minecraft:overworld';
-    var lvl = server.getLevel(dim);
-    if (!lvl) continue;
     var rx = Math.round(Number(raid.x || raid.sx * 256));
     var rz = Math.round(Number(raid.z || raid.sz * 256));
+    if (!raid.notifiedStart) {
+      raid.notifiedStart = true;
+      for (var npi = 0; npi < plist.length; npi++) {
+        var npl = plist[npi];
+        var npc = lhGetPlayerCompany(server, npl);
+        if (npc && npc.id === raid.targetCid) {
+          var prefix = raid.isPirateRaid ? '§6§l[ПИРАТСКИЙ НАБЕГ · ' : (raid.isHourlyBotRaid ? '§c§l[ЧАСОВОЙ РЕЙД БОТОВ · ' : '§c§l[БОТ-РЕЙД · ');
+          lhMsg(npl, prefix + raid.id + '] §f«' + (raid.attackerName || raid.attackerCid) +
+            '» атакует ваш сектор (' + raid.sx + ', ' + raid.sz + ') [x=' + rx + ', z=' + rz +
+            ']! Отбейте рейдеров за 5 минут, иначе сектор будет захвачен!');
+        }
+      }
+    }
+    if (raid.spawnedInWorld) continue;
+    var lvl = server.getLevel(dim);
+    if (!lvl) continue;
     var ry = 72;
     if (typeof lhFindSafeRespawnY === 'function' && dim === 'minecraft:overworld') {
       var sy = lhFindSafeRespawnY(lvl, rx, rz, true);
@@ -1707,7 +1722,6 @@ function lhSpawnBotMobRaids(server, st) {
     }
     raid.spawnedInWorld = true;
     spawnedRaids++;
-    var plist = server.players || [];
     for (var pi = 0; pi < plist.length; pi++) {
       var pl = plist[pi];
       var pc = lhGetPlayerCompany(server, pl);
@@ -1760,7 +1774,7 @@ function lhBotTick(server, dryRun) {
     }
   } catch (eCh) {}
 
-  var expansions = global.LHOpenTTD.botExpandStep(st, maxSectorAbs);
+  var expansions = global.LHOpenTTD.botExpandStep(st, maxSectorAbs, undefined, st.persistentServerTicks || LHOTTDTick);
 
   // Process Central Bank loans & key rate updates
   if (global.LHOpenTTD.tickBankLoans) {
@@ -3150,19 +3164,33 @@ ServerEvents.tick(function (event) {
   if (LHOTTDTick % 1200 === 0) {
     var stProd = lhOttdRead(server);
     global.LHOpenTTD.tickCompanyBuildings(stProd);
+    var cPlayers = server.players || [];
+    if (cPlayers.length > 0) {
+      stProd.persistentServerTicks = Number(stProd.persistentServerTicks || 0) + 1200;
+    }
+    var onlineCompanyIds = [];
     // Apply world comeback buffs (Speed / Haste) for lagging player companies
-    if (global.LHOpenTTD.getComebackStatus) {
-      var cPlayers = server.players || [];
-      for (var cpi = 0; cpi < cPlayers.length; cpi++) {
-        var cp = cPlayers[cpi];
-        var pComp = lhGetPlayerCompany(server, cp);
-        if (!pComp) continue;
+    for (var cpi = 0; cpi < cPlayers.length; cpi++) {
+      var cp = cPlayers[cpi];
+      var pComp = lhGetPlayerCompany(server, cp);
+      if (!pComp) continue;
+      if (onlineCompanyIds.indexOf(pComp.id) === -1) onlineCompanyIds.push(pComp.id);
+      if (global.LHOpenTTD.getComebackStatus) {
         var cb = global.LHOpenTTD.getComebackStatus(stProd, pComp.id);
         if (cb && cb.active) {
           try {
             cp.potionEffects.add('minecraft:speed', 1200, cb.tier >= 3 ? 1 : 0, false, false);
             cp.potionEffects.add('minecraft:haste', 1200, cb.tier >= 2 ? 1 : 0, false, false);
           } catch (eCbEff) {}
+        }
+      }
+    }
+    if (global.LHOpenTTD.tickHourlyBotRaids && cPlayers.length > 0) {
+      var hourlyRes = global.LHOpenTTD.tickHourlyBotRaids(stProd, stProd.persistentServerTicks, { onlineCompanyIds: onlineCompanyIds });
+      if (hourlyRes && hourlyRes.launched) {
+        lhSpawnBotMobRaids(server, stProd);
+        if (typeof lhLogEvent === 'function') {
+          lhLogEvent(server, 'raid', 'ЧАСОВОЙ РЕЙД БОТОВ: «' + hourlyRes.botName + '» атакует сектор (' + hourlyRes.sx + ', ' + hourlyRes.sz + ') компании ' + hourlyRes.targetName + '!', { chatMode: 'important' });
         }
       }
     }
@@ -3198,8 +3226,29 @@ ServerEvents.tick(function (event) {
       if (scEvs && scEvs.length > 0) changedPeriod = true;
     }
     if (global.LHOpenTTD.tickBotMobRaids) {
-      var rEvs = global.LHOpenTTD.tickBotMobRaids(stPeriod, LHOTTDTick);
-      if (rEvs && rEvs.length > 0) changedPeriod = true;
+      var hasPendingMobSpawn = (stPeriod.activeMobRaids || []).some(function (ar) { return ar && ar.status === 'active' && (!ar.spawnedInWorld || !ar.notifiedStart); });
+      if (hasPendingMobSpawn && lhSpawnBotMobRaids(server, stPeriod) >= 0) {
+        changedPeriod = true;
+      }
+      var raidClock = Number(stPeriod.persistentServerTicks || 0) > 0 ? Number(stPeriod.persistentServerTicks) : LHOTTDTick;
+      var rEvs = global.LHOpenTTD.tickBotMobRaids(stPeriod, raidClock);
+      if (rEvs && rEvs.length > 0) {
+        changedPeriod = true;
+        var anyCaptured = false;
+        rEvs.forEach(function (re) {
+          if (!re || !re.raid) return;
+          if (re.captured) anyCaptured = true;
+          if (typeof lhLogEvent === 'function') {
+            var rr = re.raid;
+            if (re.captured) {
+              lhLogEvent(server, 'raid', 'РЕЙД УСПЕШЕН: «' + (rr.attackerName || rr.attackerCid) + '» захватила сектор (' + rr.sx + ', ' + rr.sz + ') у ' + (rr.targetName || rr.targetCid) + '!', { chatMode: 'important' });
+            } else {
+              lhLogEvent(server, 'raid', 'Рейд «' + (rr.attackerName || rr.attackerCid) + '» на (' + rr.sx + ', ' + rr.sz + ') прорвал оборону и ослабил укрепления.', { chatMode: 'important' });
+            }
+          }
+        });
+        if (anyCaptured) lhSyncXaeroTerritories(server, null);
+      }
     }
     if (lhSyncBuildingPhysicalContainers(server, stPeriod) > 0) {
       changedPeriod = true;
@@ -3656,6 +3705,24 @@ ServerEvents.commandRegistry(function (event) {
     if (scale) {
       lhMsg(p, '§e[Масштаб ботов] Лимит: §a' + scale.maxSectors + ' сект. (' + scale.maxChunks + ' чанков) §7| Игроков: ' +
         scale.playerCompanies + ' комп., ' + scale.playerSectors + ' сект. (' + scale.playerChunks + ' чанков), глав: ' + scale.completedChapters);
+    }
+    if (global.LHOpenTTD.HOURLY_BOT_RAID_INTERVAL_TICKS && global.LHOpenTTD.getPlayerRaidProtection) {
+      var hInt = global.LHOpenTTD.HOURLY_BOT_RAID_INTERVAL_TICKS;
+      var remTicks = Math.max(0, (Number(st.lastHourlyBotRaidTick || 0) + hInt) - Number(st.persistentServerTicks || 0));
+      var remMin = Math.ceil(remTicks / 1200);
+      var myC = lhGetPlayerCompany(server, p);
+      var protMsg = '';
+      if (myC) {
+        var prot = global.LHOpenTTD.getPlayerRaidProtection(st, myC.id);
+        if (prot.protected) {
+          protMsg = prot.reason === 'target_too_few_claims'
+            ? (' §7| §aВаша компания защищена (< ' + (prot.minClaims || 5) + ' захваченных секторов: ' + prot.claims + ')')
+            : ' §7| §aВаша компания защищена (среди самых бедных)';
+        } else {
+          protMsg = ' §7| §cУязвима для часового рейда';
+        }
+      }
+      lhMsg(p, '§e[Часовые рейды ботов] Следующий рейд через ~§f' + remMin + ' мин§7 (проведено: ' + Number(st.hourlyBotRaidsLaunched || 0) + ')' + protMsg);
     }
     Object.keys(st.companies).forEach(function (cid) {
       var c = st.companies[cid];

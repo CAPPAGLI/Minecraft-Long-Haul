@@ -1209,6 +1209,9 @@ global.LHOpenTTD = (function () {
   var BASE_FORTIFY_COST = 200;
   var SPEC_SWITCH_COST = 500;
   var STARTING_CASH = 1000;
+  var HOURLY_BOT_RAID_INTERVAL_TICKS = 72000; // 1 real hour = 3600s * 20 ticks/s
+  var MIN_CLAIMS_FOR_BOT_RAID = 5;
+  var MIN_SOLO_WEALTH_FOR_BOT_RAID = 2200;
 
   var COMPANY_ENV_TYPES = {
     normal: { id: 'normal', name: 'Обычная (поверхность)', icon: '🏔', defaultY: 70 },
@@ -2518,6 +2521,9 @@ global.LHOpenTTD = (function () {
     if (!(state.nextMobRaidSeq > 0)) state.nextMobRaidSeq = 1;
     if (!(state.botChapterSpawnsDone >= 0)) state.botChapterSpawnsDone = 0;
     if (!(state.completedChapters >= 0)) state.completedChapters = 0;
+    if (!(state.lastHourlyBotRaidTick >= 0)) state.lastHourlyBotRaidTick = 0;
+    if (!(state.hourlyBotRaidsLaunched >= 0)) state.hourlyBotRaidsLaunched = 0;
+    if (!(state.persistentServerTicks >= 0)) state.persistentServerTicks = 0;
     if (state.companies) {
       Object.keys(state.companies).forEach(function (cid) {
         ensureCompanyFinancialFields(state.companies[cid], cid);
@@ -4926,6 +4932,9 @@ global.LHOpenTTD = (function () {
       nextMobRaidSeq: 1,
       botChapterSpawnsDone: 0,
       completedChapters: 0,
+      lastHourlyBotRaidTick: 0,
+      hourlyBotRaidsLaunched: 0,
+      persistentServerTicks: 0,
       subsidy: null,
       botCycle: 0
     };
@@ -6053,6 +6062,102 @@ global.LHOpenTTD = (function () {
     return { adjusted: adjusted, topPlayerValuation: topPlayerVal, benchmark: benchmark };
   }
 
+  function getPlayerRaidProtection(state, targetCid) {
+    ensureDiplomacyState(state);
+    var target = state.companies && state.companies[targetCid];
+    if (!target || target.isBot || target.isPirate) {
+      return {
+        protected: false,
+        isPlayer: false,
+        claims: target ? countClaims(state, targetCid) : 0,
+        wealth: target ? computeValuation(state, targetCid) : 0
+      };
+    }
+    var claims = countClaims(state, targetCid);
+    var myWealth = computeValuation(state, targetCid);
+    if (claims < MIN_CLAIMS_FOR_BOT_RAID) {
+      return {
+        protected: true,
+        isPlayer: true,
+        reason: 'target_too_few_claims',
+        claims: claims,
+        minClaims: MIN_CLAIMS_FOR_BOT_RAID,
+        wealth: myWealth
+      };
+    }
+
+    var players = Object.keys(state.companies || {}).filter(function (cid) {
+      var c = state.companies[cid];
+      return c && !c.isBot && !c.isPirate;
+    });
+    var sorted = players.map(function (cid) {
+      return {
+        cid: cid,
+        wealth: computeValuation(state, cid),
+        cash: Number((state.companies[cid] && state.companies[cid].cash) || 0)
+      };
+    }).sort(function (a, b) {
+      return (a.wealth - b.wealth) || (a.cash - b.cash);
+    });
+
+    if (sorted.length >= 2) {
+      var poorestSlots = Math.max(1, Math.floor(sorted.length * 0.34));
+      var cutoffWealth = sorted[poorestSlots - 1].wealth;
+      var minWealth = sorted[0].wealth;
+      var maxWealth = sorted[sorted.length - 1].wealth;
+      if (myWealth < MIN_SOLO_WEALTH_FOR_BOT_RAID && Number(target.cash || 0) < 500) {
+        return {
+          protected: true,
+          isPlayer: true,
+          reason: 'target_among_poorest',
+          claims: claims,
+          wealth: myWealth,
+          cutoffWealth: cutoffWealth
+        };
+      }
+      if ((minWealth < maxWealth && myWealth <= cutoffWealth) || (myWealth <= minWealth && minWealth < MIN_SOLO_WEALTH_FOR_BOT_RAID)) {
+        return {
+          protected: true,
+          isPlayer: true,
+          reason: 'target_among_poorest',
+          claims: claims,
+          wealth: myWealth,
+          cutoffWealth: cutoffWealth
+        };
+      }
+    } else if (sorted.length === 1) {
+      if (myWealth < MIN_SOLO_WEALTH_FOR_BOT_RAID && Number(target.cash || 0) < 500) {
+        return {
+          protected: true,
+          isPlayer: true,
+          reason: 'target_among_poorest',
+          claims: claims,
+          wealth: myWealth,
+          cutoffWealth: MIN_SOLO_WEALTH_FOR_BOT_RAID
+        };
+      }
+    }
+
+    var cb = getComebackStatus(state, targetCid);
+    if (cb && cb.active && cb.tier >= 2) {
+      return {
+        protected: true,
+        isPlayer: true,
+        reason: 'target_among_poorest',
+        claims: claims,
+        wealth: myWealth,
+        comebackTier: cb.tier
+      };
+    }
+
+    return {
+      protected: false,
+      isPlayer: true,
+      claims: claims,
+      wealth: myWealth
+    };
+  }
+
   function triggerBotMobRaid(state, botCid, targetCid, sx, sz, nowTick, opts) {
     ensureDiplomacyState(state);
     var bot = state.companies[botCid];
@@ -6062,6 +6167,12 @@ global.LHOpenTTD = (function () {
       return { ok: false, reason: 'allied_or_pact' };
     }
     var o = opts || {};
+    if (!o.ignorePlayerProtection && !target.isBot && !target.isPirate) {
+      var prot = getPlayerRaidProtection(state, targetCid);
+      if (prot.protected) {
+        return { ok: false, reason: prot.reason, protection: prot };
+      }
+    }
     var raidCost = Math.max(120, Math.round(Number(o.cost || 240)));
     if (bot.cash < raidCost) return { ok: false, reason: 'no_cash', cost: raidCost };
     bot.cash -= raidCost;
@@ -6071,6 +6182,7 @@ global.LHOpenTTD = (function () {
     var mobRoster = strength >= 3
       ? ['minecraft:pillager', 'minecraft:vindicator', 'minecraft:ravager']
       : ['minecraft:pillager', 'minecraft:vindicator', 'minecraft:zombie'];
+    var durationTicks = Math.max(1200, Math.round(Number(o.durationTicks || 6000)));
     var raid = {
       id: 'raid_' + (state.nextMobRaidSeq++),
       attackerCid: botCid,
@@ -6085,9 +6197,11 @@ global.LHOpenTTD = (function () {
       strength: strength,
       mobCount: 3 + strength * 2,
       mobRoster: mobRoster,
+      isHourlyBotRaid: !!o.isHourlyBotRaid,
+      raidCapturePower: Math.max(1, Math.round(Number(o.raidCapturePower || (o.isHourlyBotRaid ? 2 : 1)))),
       spawnedInWorld: false,
       startedTick: Number(nowTick || 0),
-      expiresTick: Number(nowTick || 0) + 6000,
+      expiresTick: Number(nowTick || 0) + durationTicks,
       status: 'active',
       targetStrengthBefore: cl ? Number(cl.strength || 1) : 1
     };
@@ -6231,6 +6345,12 @@ global.LHOpenTTD = (function () {
       return { ok: false, reason: 'bad_company' };
     }
     var o = opts || {};
+    if (client.isBot && !o.ignorePlayerProtection && !target.isBot && !target.isPirate) {
+      var protP = getPlayerRaidProtection(state, targetCid);
+      if (protP.protected) {
+        return { ok: false, reason: protP.reason, protection: protP };
+      }
+    }
     var t = Math.max(1, Math.min(3, Math.round(Number(tier || 1))));
     var basePrice = t === 3 ? 750 : (t === 2 ? 450 : 250);
     var anonFee = o.anonymous ? Math.round(basePrice * 0.25) : 0;
@@ -6316,18 +6436,29 @@ global.LHOpenTTD = (function () {
       if (outcome === 'defended') {
         r.status = 'defended';
         var defender = state.companies[r.targetCid];
-        if (defender) defender.cash += 120 * r.strength;
-        return { ok: true, status: 'defended', raid: r };
+        if (defender) defender.cash += (r.isHourlyBotRaid ? 180 : 120) * r.strength;
+        return { ok: true, status: 'defended', captured: false, raid: r };
       }
       r.status = 'breached';
       var bldg = getSectorBuilding(state, r.sx, r.sz, r.dimension);
       if (bldg) damageBuildingIntegrity(state, r.sx, r.sz, 25 * r.strength, r.dimension);
       var k = sectorKey(r.sx, r.sz, r.dimension);
       var cl = state.claims[k];
+      var captured = false;
       if (cl && cl.owner === r.targetCid) {
-        if ((cl.strength || 1) > 1) cl.strength -= 1;
-        else weakenOrCaptureSector(state, r.attackerCid, r.sx, r.sz, 1, 0, r.dimension);
+        var capPower = Math.max(1, Number(r.raidCapturePower || (r.isHourlyBotRaid ? 2 : 1)));
+        if (r.isHourlyBotRaid) {
+          var capRes = weakenOrCaptureSector(state, r.attackerCid, r.sx, r.sz, capPower, 0, r.dimension);
+          captured = !!(capRes && capRes.captured);
+        } else {
+          if ((cl.strength || 1) > 1) cl.strength -= 1;
+          else {
+            var capRes2 = weakenOrCaptureSector(state, r.attackerCid, r.sx, r.sz, 1, 0, r.dimension);
+            captured = !!(capRes2 && capRes2.captured);
+          }
+        }
       }
+      r.captured = captured;
       if (r.isPirateRaid) {
         var ps = ensurePirateSyndicate(state);
         var pComp = state.companies[PIRATE_SYNDICATE_ID];
@@ -6348,7 +6479,7 @@ global.LHOpenTTD = (function () {
         }
         evolvePirateSyndicate(state);
       }
-      return { ok: true, status: 'breached', raid: r };
+      return { ok: true, status: 'breached', captured: captured, raid: r };
     }
     return { ok: false, reason: 'not_found' };
   }
@@ -6367,7 +6498,145 @@ global.LHOpenTTD = (function () {
     return resolved;
   }
 
-  function botExpandStep(state, maxSectorAbs, rngFn) {
+  function tickHourlyBotRaids(state, nowTick, opts) {
+    ensureDiplomacyState(state);
+    var o = opts || {};
+    var tick = Number(nowTick || 0);
+    var interval = Math.max(1200, Number(o.intervalTicks || HOURLY_BOT_RAID_INTERVAL_TICKS));
+    var lastTick = Number(state.lastHourlyBotRaidTick || 0);
+    if (tick - lastTick < interval) {
+      return {
+        launched: false,
+        reason: 'cooldown',
+        nextRaidInTicks: interval - (tick - lastTick)
+      };
+    }
+
+    var rng = o.rng || Math.random;
+    var onlineSet = null;
+    if (Array.isArray(o.onlineCompanyIds)) {
+      onlineSet = {};
+      for (var oi = 0; oi < o.onlineCompanyIds.length; oi++) {
+        onlineSet[o.onlineCompanyIds[oi]] = true;
+      }
+    }
+
+    var alreadyRaidedTarget = {};
+    for (var ai = 0; ai < (state.activeMobRaids || []).length; ai++) {
+      var ar = state.activeMobRaids[ai];
+      if (ar && ar.status === 'active' && ar.isHourlyBotRaid) {
+        alreadyRaidedTarget[ar.targetCid] = true;
+      }
+    }
+
+    var candidateTargets = [];
+    var allCids = Object.keys(state.companies || {});
+    for (var ci = 0; ci < allCids.length; ci++) {
+      var cid = allCids[ci];
+      var comp = state.companies[cid];
+      if (!comp || comp.isBot || comp.isPirate) continue;
+      if (onlineSet && !onlineSet[cid]) continue;
+      if (alreadyRaidedTarget[cid]) continue;
+      var prot = getPlayerRaidProtection(state, cid);
+      if (prot.protected) continue;
+
+      var nonHqSectors = [];
+      var claimKeys = Object.keys(state.claims || {});
+      for (var ck = 0; ck < claimKeys.length; ck++) {
+        var cl = state.claims[claimKeys[ck]];
+        if (!cl || cl.owner !== cid || cl.isHq || cl.isPirateDen) continue;
+        nonHqSectors.push(cl);
+      }
+      if (nonHqSectors.length === 0) continue;
+
+      candidateTargets.push({
+        cid: cid,
+        wealth: prot.wealth,
+        claims: prot.claims,
+        sectors: nonHqSectors
+      });
+    }
+
+    if (candidateTargets.length === 0) {
+      return {
+        launched: false,
+        reason: onlineSet ? 'no_online_eligible_target' : 'no_eligible_target'
+      };
+    }
+
+    // Prefer wealthier targets (never the poorest)
+    candidateTargets.sort(function (a, b) {
+      return (b.wealth - a.wealth) || (b.claims - a.claims);
+    });
+    var chosenTarget = candidateTargets[0];
+    if (candidateTargets.length > 1) {
+      var pickTop = Math.min(candidateTargets.length, 3);
+      chosenTarget = candidateTargets[Math.floor(rng() * pickTop)];
+    }
+
+    // Pick a hostile/non-allied active bot with raid budget
+    var botCandidates = [];
+    for (var bi = 0; bi < allCids.length; bi++) {
+      var bCid = allCids[bi];
+      var bComp = state.companies[bCid];
+      if (!bComp || !bComp.isBot || bComp.isPirate) continue;
+      if (hasPact(state, bCid, chosenTarget.cid) || isAllied(state, bCid, chosenTarget.cid)) continue;
+      if (Number(bComp.cash || 0) < 240) continue;
+      botCandidates.push(bComp);
+    }
+    if (botCandidates.length === 0) {
+      return { launched: false, reason: 'no_available_bot' };
+    }
+
+    // Prefer a bot adjacent to a target sector, else richest bot
+    var targetSector = null;
+    var chosenBot = null;
+    for (var si = 0; si < chosenTarget.sectors.length && !targetSector; si++) {
+      var sec = chosenTarget.sectors[si];
+      for (var bIdx = 0; bIdx < botCandidates.length; bIdx++) {
+        if (isAdjacentOwned(state, botCandidates[bIdx].id, sec.sx, sec.sz, sec.dimension)) {
+          targetSector = sec;
+          chosenBot = botCandidates[bIdx];
+          break;
+        }
+      }
+    }
+    if (!chosenBot) {
+      botCandidates.sort(function (a, b) { return Number(b.cash || 0) - Number(a.cash || 0); });
+      chosenBot = botCandidates[0];
+      chosenTarget.sectors.sort(function (a, b) {
+        var bldgA = getSectorBuilding(state, a.sx, a.sz, a.dimension) ? 1 : 0;
+        var bldgB = getSectorBuilding(state, b.sx, b.sz, b.dimension) ? 1 : 0;
+        return (Number(a.strength || 1) - Number(b.strength || 1)) || (bldgB - bldgA);
+      });
+      targetSector = chosenTarget.sectors[0];
+    }
+
+    var raidRes = triggerBotMobRaid(state, chosenBot.id, chosenTarget.cid, targetSector.sx, targetSector.sz, tick, {
+      dimension: targetSector.dimension || 'minecraft:overworld',
+      isHourlyBotRaid: true,
+      cost: 240,
+      raidCapturePower: 2,
+      durationTicks: 6000
+    });
+    if (!raidRes.ok) {
+      return { launched: false, reason: raidRes.reason || 'trigger_failed' };
+    }
+    state.lastHourlyBotRaidTick = tick;
+    state.hourlyBotRaidsLaunched = (state.hourlyBotRaidsLaunched || 0) + 1;
+    return {
+      launched: true,
+      raid: raidRes.raid,
+      botId: chosenBot.id,
+      botName: chosenBot.name,
+      targetCid: chosenTarget.cid,
+      targetName: state.companies[chosenTarget.cid] ? state.companies[chosenTarget.cid].name : chosenTarget.cid,
+      sx: targetSector.sx,
+      sz: targetSector.sz
+    };
+  }
+
+  function botExpandStep(state, maxSectorAbs, rngFn, nowTick) {
     ensureBots(state, rngFn);
     state.botCycle = (state.botCycle || 0) + 1;
     var rng = rngFn || Math.random;
@@ -6440,13 +6709,15 @@ global.LHOpenTTD = (function () {
           var rcl = state.claims[claimKeysR[rk]];
           if (!rcl || rcl.owner === bot.id || rcl.isHq) continue;
           if (hasPact(state, bot.id, rcl.owner) || isAllied(state, bot.id, rcl.owner)) continue;
+          if (getPlayerRaidProtection(state, rcl.owner).protected) continue;
           if (isAdjacentOwned(state, bot.id, rcl.sx, rcl.sz, rcl.dimension) || monoTargetIds[rcl.owner]) {
             targetSector = rcl;
             break;
           }
         }
         if (targetSector) {
-          var raidRes = triggerBotMobRaid(state, bot.id, targetSector.owner, targetSector.sx, targetSector.sz, state.botCycle * 1000, { dimension: targetSector.dimension });
+          var raidNowTick = nowTick !== undefined ? Number(nowTick) : (Number(state.persistentServerTicks || 0) || (state.botCycle * 1000));
+          var raidRes = triggerBotMobRaid(state, bot.id, targetSector.owner, targetSector.sx, targetSector.sz, raidNowTick, { dimension: targetSector.dimension });
           if (raidRes.ok) {
             events.push({ type: 'bot_mob_raid', botId: bot.id, botName: bot.name, targetCid: targetSector.owner, sx: targetSector.sx, sz: targetSector.sz, raidId: raidRes.raid.id });
           }
@@ -6815,6 +7086,8 @@ global.LHOpenTTD = (function () {
     PROGRESSIVE_TAX_BRACKETS: PROGRESSIVE_TAX_BRACKETS,
     FUEL_EQUIVALENTS: FUEL_EQUIVALENTS,
     PIRATE_SYNDICATE_ID: PIRATE_SYNDICATE_ID,
+    HOURLY_BOT_RAID_INTERVAL_TICKS: HOURLY_BOT_RAID_INTERVAL_TICKS,
+    MIN_CLAIMS_FOR_BOT_RAID: MIN_CLAIMS_FOR_BOT_RAID,
     MAX_PLAYER_EXTERNAL_SHARES: MAX_PLAYER_EXTERNAL_SHARES,
     ENDGAME_BUYOUT_CHAPTER_RATIO: ENDGAME_BUYOUT_CHAPTER_RATIO,
     getEndgameBuyoutStatus: getEndgameBuyoutStatus,
@@ -6877,9 +7150,11 @@ global.LHOpenTTD = (function () {
     fortifySector: fortifySector,
     botExpandStep: botExpandStep,
     refreshBotOrders: refreshBotOrders,
+    getPlayerRaidProtection: getPlayerRaidProtection,
     triggerBotMobRaid: triggerBotMobRaid,
     resolveBotMobRaid: resolveBotMobRaid,
     tickBotMobRaids: tickBotMobRaids,
+    tickHourlyBotRaids: tickHourlyBotRaids,
     evolvePirateSyndicate: evolvePirateSyndicate,
     computeCaravanPiracyRisk: computeCaravanPiracyRisk,
     interceptCaravanByPirates: interceptCaravanByPirates,
