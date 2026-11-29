@@ -158,6 +158,8 @@ def _sync_external_mods_in_lock(lock_data: dict, profile_data: dict) -> bool:
             'size': old_sf.get('size', ext.get('size', 0)) if same_artifact else ext.get('size', 0),
             'hashes': old_sf.get('hashes', ext.get('hashes', {})) if same_artifact else ext.get('hashes', {}),
         }
+        if ext.get('fallback_urls'):
+            f_entry['fallback_urls'] = list(ext['fallback_urls'])
         want_cli = bool(ext.get('client_only', False)) or slug in client_set
         entry = {
             'slug': slug,

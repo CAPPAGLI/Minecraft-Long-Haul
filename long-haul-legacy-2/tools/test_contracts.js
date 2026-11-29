@@ -389,11 +389,15 @@ test('alpha20 profile adds safe optimization/animation/graphics mods and wires /
   ['structure-layout-optimizer', 'redirected', 'fast-ip-ping',
    'better-animations-collection', 'wavey-capes', 'cave-dust', 'itemphysic-lite',
    'particular-reforged', 'visuality-forge', 'make_bubbles_pop', 'wakes-reforged',
-   'hex-casting', 'paucal', 'caelus', 'inline'].forEach(slug => {
+   'hex-casting', 'paucal', 'caelus', 'inline',
+   'akashic-tome', 'krypton-fnp', 'chunk-activity-tracker', 'seamless-loading-screen'].forEach(slug => {
     assert(all.includes(slug), 'missing mod in alpha20: ' + slug);
   });
-  assert(!all.includes('krypton-fnp'), 'krypton-fnp must remain excluded to avoid Netty flush/login packet-sync stalls');
-  assert(!all.includes('seamless-loading-screen'), 'seamless-loading-screen must remain excluded to avoid ReceivingLevelScreen freeze');
+  const extBySlug = Object.fromEntries((prof.external_mods || []).map(m => [m.slug, m]));
+  assert(extBySlug['studious-keybinds'] && extBySlug['studious-keybinds'].filename === 'studious-keybinds-forge-1.20.1-1.0.10-beta.1.jar',
+    'studious-keybinds must be pinned in alpha20 external_mods');
+  assert(cli.has('seamless-loading-screen') && cli.has('studious-keybinds'),
+    'seamless-loading-screen and studious-keybinds must be in client_only');
   const asmPy = fs.readFileSync(path.join(__dirname, 'assemble_alpha.py'), 'utf8');
   assert(!/\bchunky\b/.test(asmPy.split('BASE_ROOTS')[1].split("'''.split()")[0]), 'chunky must remain excluded from BASE_ROOTS due to Distant Horizons conflict');
 

@@ -173,6 +173,8 @@ def resolve_profile(profile_path: pathlib.Path):
             'size': ext.get('size', 0),
             'hashes': ext.get('hashes', {}),
         }
+        if ext.get('fallback_urls'):
+            f_entry['fallback_urls'] = list(ext['fallback_urls'])
         known[pid] = {
             'slug': slug,
             'title': ext['title'],
@@ -261,7 +263,21 @@ def download_one(row, counter=None, total=None, start_ts=None):
     p = DIR / f['filename']
     was_cached = p.exists()
     if not was_cached:
-        p.write_bytes(fetch_url_bytes(f['url'], timeout=300))
+        urls = [f['url']] + list(f.get('fallback_urls') or [])
+        last_err = None
+        dl_bytes = None
+        for u in urls:
+            try:
+                cand_bytes = fetch_url_bytes(u, timeout=300)
+                if cand_bytes and cand_bytes.startswith(b'PK\x03\x04'):
+                    dl_bytes = cand_bytes
+                    break
+                last_err = RuntimeError(f'Downloaded payload from {u} is not a valid JAR')
+            except Exception as exc:
+                last_err = exc
+        if dl_bytes is None:
+            raise last_err if last_err else RuntimeError(f'Failed to download {f["filename"]}')
+        p.write_bytes(dl_bytes)
     b = p.read_bytes()
     actual_sha512 = hashlib.sha512(b).hexdigest()
     actual_sha1 = hashlib.sha1(b).hexdigest()
@@ -273,7 +289,7 @@ def download_one(row, counter=None, total=None, start_ts=None):
         assert len(b) == f['size'], p
     f['hashes'] = {'sha512': actual_sha512, 'sha1': actual_sha1}
     f['size'] = len(b)
-    if row.get('source') in ('github', 'external'):
+    if row.get('source') in ('github', 'external', 'curseforge'):
         assert supports_forge_47410({'files': [f]}), f'Incompatible Forge 47.4.10 range in {p}'
     row['selected_file'] = f
     with _PRINT_LOCK:
