@@ -1653,9 +1653,14 @@ test('46. Bot expansion bounds on large borders, QuarkSortingSafetyMixin, TaczRe
   const mixinsJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'runtime-mod/src/main/resources/longhaul-runtime.mixins.json'), 'utf8'));
   assert(mixinsJson.mixins.includes('QuarkSortingSafetyMixin'), 'QuarkSortingSafetyMixin registered');
   assert(mixinsJson.mixins.includes('TaczRecipeCostMixin'), 'TaczRecipeCostMixin registered');
+  assert(mixinsJson.client.includes('FiguraCameraCompatMixin'), 'FiguraCameraCompatMixin registered under client');
   const pluginJava = fs.readFileSync(path.join(ROOT, 'runtime-mod/src/main/java/longhaul/runtime/mixin/LongHaulMixinPlugin.java'), 'utf8');
   assert(pluginJava.includes('QuarkSortingSafetyMixin') && pluginJava.includes('hasMod("quark")'), 'plugin gates QuarkSortingSafetyMixin on quark');
   assert(pluginJava.includes('TaczRecipeCostMixin') && pluginJava.includes('hasMod("tacz")'), 'plugin gates TaczRecipeCostMixin on tacz');
+  assert(pluginJava.includes('FiguraCameraCompatMixin') && pluginJava.includes('lowerFiguraCameraMixinPriority'),
+    'plugin handles Figura CameraMixin priority & error handler compat');
+  assert(fs.existsSync(path.join(ROOT, 'runtime-mod/src/main/java/longhaul/runtime/mixin/LongHaulMixinErrorHandler.java')),
+    'LongHaulMixinErrorHandler exists');
   const quarkJava = fs.readFileSync(path.join(ROOT, 'runtime-mod/src/main/java/longhaul/runtime/mixin/QuarkSortingSafetyMixin.java'), 'utf8');
   assert(quarkJava.includes('setInventory') && quarkJava.includes('extractedBackup') && quarkJava.includes('m_41741_'),
     'QuarkSortingSafetyMixin performs atomic snapshot, stack-limit split, and failsafe rollback');
