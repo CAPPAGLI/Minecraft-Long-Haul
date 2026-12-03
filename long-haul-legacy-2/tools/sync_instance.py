@@ -43,6 +43,8 @@ REPLACED_MOD_PREFIXES = (
     'dynamiclights-',  # removed in alpha19: duplicates RyoamicLights and adds server light scans
     'FpsReducer2-',  # removed in alpha19: duplicates Dynamic FPS
     'recruits-',  # removed in alpha: CommandEvent NPE before ServerStarted
+    'Falling leaves ',  # main menu / inventory falling leaves mod (ALTwwcC5) removed by user request
+    'Falling Leaves',
 )
 
 DEDUP_MOD_PREFIXES = (

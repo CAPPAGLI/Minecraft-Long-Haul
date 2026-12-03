@@ -1452,7 +1452,9 @@ test('Distant Horizons + Chunky init guard mixin & sync deduplication are wired'
   assert(pluginSrc.includes('DhChunkyAccessorMixin') && pluginSrc.includes('distanthorizons') && pluginSrc.includes('chunky'), 'LongHaulMixinPlugin gates DhChunkyAccessorMixin on distanthorizons && chunky');
 
   const syncSrc = fs.readFileSync(path.join(ROOT, 'tools/sync_instance.py'), 'utf8');
-  assert(syncSrc.includes("'distanthorizons-'") && syncSrc.includes("'saturn-'") && syncSrc.includes("'does_it_tick-'"), 'sync_instance.py cleans replaced/duplicate JARs');
+  assert(syncSrc.includes("'distanthorizons-'") && syncSrc.includes("'saturn-'") && syncSrc.includes("'does_it_tick-'") && syncSrc.includes("'Falling leaves '"), 'sync_instance.py cleans replaced/duplicate JARs');
+  const alpha20Prof = JSON.parse(fs.readFileSync(path.join(ROOT, 'profiles/alpha20.json'), 'utf8'));
+  assert(!alpha20Prof.categories.world.includes('falling-leaves') && !alpha20Prof.client_only.includes('falling-leaves'), 'alpha20 removes main-menu falling-leaves mod');
   assert(syncSrc.includes('--download-optional') && syncSrc.includes('--with-optional') && syncSrc.includes('forgecdn_urls') && syncSrc.includes('is_valid_jar_bytes'), 'sync_instance.py supports downloading and validating optional CurseForge addons');
   assert(syncSrc.includes('quarantine_corrupt_toml_configs'), 'sync_instance.py quarantines empty/corrupt .toml configs left by prior crashes');
 
