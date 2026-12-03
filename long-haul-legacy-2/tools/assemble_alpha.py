@@ -91,7 +91,7 @@ def resolve_profile(profile_path: pathlib.Path):
         v = None
         if row and row.get('status') == 'candidate':
             cand_row = {'project_id': row['project_id'], 'id': row['version_id'], 'version_number': row['version'], 'dependencies': row['dependencies'], 'files': row['files']}
-            if slug in ('create-clockwork', 'polymorph', 'ends-delight', 'subtle-effects') or supports_forge_47410(cand_row):
+            if slug in ('create-clockwork', 'polymorph', 'ends-delight', 'subtle-effects', 'jei') or supports_forge_47410(cand_row):
                 v = cand_row
         if v is None:
             vs = get('project/' + slug + '/version?loaders=%5B%22forge%22%5D&game_versions=%5B%221.20.1%22%5D') or []
@@ -109,7 +109,7 @@ def resolve_profile(profile_path: pathlib.Path):
                     safe_hex = [cand for cand in cands if '0.11.3' in cand.get('version_number', '')]
                     if safe_hex:
                         cands = safe_hex
-            if slug not in ('create-clockwork', 'polymorph', 'ends-delight', 'subtle-effects'):
+            if slug not in ('create-clockwork', 'polymorph', 'ends-delight', 'subtle-effects', 'jei'):
                 picked = None
                 for cand in cands[:24]:
                     if supports_forge_47410(cand):
@@ -124,8 +124,13 @@ def resolve_profile(profile_path: pathlib.Path):
             # 0.5.7 removed bundled Kelvin without exposing an obtainable API dependency.
             # 0.5.6 contains Kelvin 0.5.0 as a proper Forge JarJar dependency.
             v = json.loads((R / 'audit/clockwork-0.5.6.json').read_text(encoding='utf-8'))
+        if slug == 'jei':
+            # JEI >= 15.35 adds abstract methods (e.g. IRecipeSlotView.getAllIngredientsList()) that EMI 1.1.24's
+            # JemiRecipeSlot does not implement, causing AbstractMethodError / "Error Rendering" on crafting recipes.
+            # Pin 15.20.0.134, the final build of the 15.20 line that EMI 1.1.24 targets cleanly.
+            v = json.loads((R / 'audit/jei-15.20.0.134.json').read_text(encoding='utf-8'))
         if slug == 'polymorph':
-            # 0.49.11 requires beta JEI >= 15.57.0.207; 0.49.10 matches release JEI 15.56.0.205.
+            # 0.49.11 requires beta JEI >= 15.57.0.207; 0.49.10 works cleanly with JEI 15.20.0.134.
             v = json.loads((R / 'audit/polymorph-0.49.10.json').read_text(encoding='utf-8'))
         if slug == 'ends-delight':
             # create_central_kitchen and delightful require ends_delight >= 2.6.1 (tagged beta on Modrinth).

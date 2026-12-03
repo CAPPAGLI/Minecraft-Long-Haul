@@ -1,0 +1,37 @@
+{
+  "game_versions": [
+    "1.20.1"
+  ],
+  "loaders": [
+    "forge"
+  ],
+  "environment": "client_or_server_prefers_both",
+  "id": "ujE6Mlsq",
+  "project_id": "u6dRKJwZ",
+  "author_id": "nMXRSbhF",
+  "featured": false,
+  "name": "15.20.0.134 for Forge 1.20.1",
+  "version_number": "15.20.0.134",
+  "changelog": "  * [Test catalyst recipe lookup deduplication](https://github.com/mezz/JustEnoughItems/commit/8a0dc2e209c8b0b914fa4abba4fde8967f7bacc3) - mezz\n  * [Fix full carried stack give command](https://github.com/mezz/JustEnoughItems/commit/4971b4d5c7fbee878f8a24b3236f7c4c3c7bd495) - mezz\n  * [Fix catalyst layout with small areas](https://github.com/mezz/JustEnoughItems/commit/9cfd3dec52625b93b7da9ce36781feda3cd8802a) - mezz\n  * [Harden oversized recipe transfer packets](https://github.com/mezz/JustEnoughItems/commit/e6f046f8b371a7f28aaa304afe712053df9717bc) - mezz\n  * [Test ElementSearch ingredients](https://github.com/mezz/JustEnoughItems/commit/a819400cd2f014c644cda40434e675614dc4c27c) - mezz\n  * [Fix recipe button input priority](https://github.com/mezz/JustEnoughItems/commit/b9c3ec57492253e6c3a505b54906d233af7849bc) - mezz\n  * [Fix transfer error pose stack cleanup](https://github.com/mezz/JustEnoughItems/commit/c0fa582ad4420847fc4ff281ce61b3fc69650631) - mezz\n",
+  "changelog_url": null,
+  "date_published": "2026-07-12T14:26:26.002198Z",
+  "downloads": 623210,
+  "version_type": "beta",
+  "status": "listed",
+  "requested_status": null,
+  "files": [
+    {
+      "id": "3ZcWXxBe",
+      "hashes": {
+        "sha512": "2e4ee71c09b681ec4e9617b138ac2e27b7ad2efc780fee7e212754be8f71aa7774bb5e948ba404848844262bff658d8f0752f24c789b9c9d53c1be1e0a69fd78",
+        "sha1": "1150671952108303b4b02d2b09f42877fe14b138"
+      },
+      "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/ujE6Mlsq/jei-1.20.1-forge-15.20.0.134.jar",
+      "filename": "jei-1.20.1-forge-15.20.0.134.jar",
+      "primary": true,
+      "size": 1412399,
+      "file_type": null
+    }
+  ],
+  "dependencies": []
+}

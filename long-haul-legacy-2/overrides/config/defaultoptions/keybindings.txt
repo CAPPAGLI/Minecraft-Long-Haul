@@ -334,7 +334,7 @@ key_key.tacz.shoot.desc:key.mouse.left:NONE
 key_create.keyinfo.toolmenu:key.keyboard.left.alt:NONE
 key_create.keyinfo.toolbelt:key.keyboard.b:SHIFT
 key_create.keyinfo.rotate_menu:key.keyboard.n:SHIFT
-key_key.doomedmatu.open_panel:key.keyboard.equal:CONTROL
+key_key.doomedmatu.open_panel:key.keyboard.u:NONE
 key_key.doomedmatu.open_wear:key.keyboard.unknown:NONE
 key_key.doomedmatu.open_settings:key.keyboard.unknown:NONE
 key_key.doomedmatu.open_codex:key.keyboard.unknown:NONE

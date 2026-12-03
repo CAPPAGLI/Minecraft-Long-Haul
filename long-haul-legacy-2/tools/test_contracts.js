@@ -1471,7 +1471,13 @@ test('Distant Horizons + Chunky init guard mixin & sync deduplication are wired'
   assert(mfCfg.includes('mixin.perf.dynamic_resources=true') && mfCfg.includes('mixin.perf.faster_item_rendering=false'), 'modernfix-mixins.properties enables dynamic_resources for 12GB heap safety while keeping faster_item_rendering disabled for VS2/Clockwork');
 
   const jeiCfg = fs.readFileSync(path.join(ROOT, 'overrides/config/jei/jei-client.ini'), 'utf8');
-  assert(jeiCfg.includes('tooltipSearchMode = DISABLED') && jeiCfg.includes('modNameSearchMode = DISABLED') && !jeiCfg.includes('LowMemorySlowSearchEnabled'), 'jei-client.ini uses valid JEI 15.56 camelCase keys alongside EMI');
+  assert(jeiCfg.includes('TooltipSearchMode = DISABLED') && jeiCfg.includes('ModNameSearchMode = DISABLED') && jeiCfg.includes('LowMemorySlowSearchEnabled = true'), 'jei-client.ini uses valid JEI 15.20.0.134 keys alongside EMI 1.1.24');
+  const lockJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'assembly/lock.json'), 'utf8'));
+  const jeiLock = (lockJson.mods || []).find(m => m.slug === 'jei');
+  assert(jeiLock && jeiLock.version === '15.20.0.134' && jeiLock.version_id === 'ujE6Mlsq', 'assembly/lock.json pins JEI 15.20.0.134 for EMI 1.1.24 compatibility');
+  assert(syncSrc.includes("'jei-1.20.1-forge-15.5'"), 'sync_instance.py cleans incompatible JEI 15.35+ jars');
+  const kbTxt = fs.readFileSync(path.join(ROOT, 'overrides/config/defaultoptions/keybindings.txt'), 'utf8');
+  assert(kbTxt.includes('key_key.doomedmatu.open_panel:key.keyboard.u:NONE'), 'key.doomedmatu.open_panel is bound to U without modifiers');
 
   const embCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'overrides/config/embeddium-options.json'), 'utf8'));
   assert(embCfg.performance && embCfg.performance.chunk_builder_threads === 4, 'embeddium-options.json caps chunk_builder_threads to avoid CPU contention');

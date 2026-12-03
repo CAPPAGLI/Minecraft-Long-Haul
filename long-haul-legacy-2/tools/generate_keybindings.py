@@ -457,7 +457,7 @@ INGAME_KEYS = {
     'key.doomedmatu.reload_firearm': ('key.keyboard.minus', ALT),
     'key.doomedmatu.select_round': ('key.keyboard.equal', ALT),
     'key.doomedmatu.accept_medical': ('key.keyboard.equal', SHIFT),
-    'key.doomedmatu.open_panel': ('key.keyboard.equal', CTRL),
+    'key.doomedmatu.open_panel': ('key.keyboard.u', NONE),
     'key.primalmagick.change_spell': ('key.keyboard.minus', CTRL),
     'key.recruits.command_screen_key': ('key.keyboard.minus', SHIFT),
     'iris.keybind.toggleShaders': ('key.keyboard.f6', NONE),

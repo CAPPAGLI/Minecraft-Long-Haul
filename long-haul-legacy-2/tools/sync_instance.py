@@ -37,7 +37,12 @@ RUNTIME_OUT_DIR = R / '.cache/runtime-out'
 REPLACED_MOD_PREFIXES = (
     'noisium-',
     'walkietalkie-',  # old Modrinth mod; NOT walkietalkies- (CurseForge Realistic Walkie-Talkie)
-    'polymorph-forge-0.49.11',  # requires beta JEI >= 15.57.0.207; replaced by 0.49.10 for JEI 15.56.0.205
+    'polymorph-forge-0.49.11',  # requires beta JEI >= 15.57.0.207; replaced by 0.49.10 for JEI 15.20.0.134
+    'jei-1.20.1-forge-15.3',    # JEI 15.35+ breaks EMI 1.1.24 JemiRecipeSlot (AbstractMethodError -> Error Rendering)
+    'jei-1.20.1-forge-15.4',
+    'jei-1.20.1-forge-15.5',
+    'jei-1.20.1-forge-15.6',
+    'jei-1.20.1-forge-15.7',
     'saturn-',  # redundant with ModernFix+FerriteCore; overwrites ModernFix mixins
     'does_it_tick-',  # removed in alpha19/20: entity tick throttling & Valkyrien Skies seat dismount lock
     'dynamiclights-',  # removed in alpha19: duplicates RyoamicLights and adds server light scans
