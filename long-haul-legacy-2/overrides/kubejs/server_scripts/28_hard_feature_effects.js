@@ -402,7 +402,29 @@ ServerEvents.tick(function (event) {
   if (!plist || !plist.length) return;
 
   var ow = server.getLevel('minecraft:overworld');
-  var borderHalf = (ow && ow.worldBorder && Number(ow.worldBorder.size) > 0) ? (Number(ow.worldBorder.size) / 2.0) : 362.0;
+  var borderSize = 0;
+  try {
+    if (typeof lhReadOverworldBorderSize === 'function') {
+      borderSize = Number(lhReadOverworldBorderSize(server) || 0);
+    }
+  } catch (eBs) {}
+  if (!(borderSize > 0)) {
+    try {
+      if (ow && ow.worldBorder) {
+        var wb = ow.worldBorder;
+        borderSize = typeof wb.getSize === 'function' ? Number(wb.getSize()) : Number(wb.size);
+      }
+    } catch (eWb) {}
+  }
+  if (!(borderSize > 0)) {
+    try {
+      if (typeof lhTerritoryCounts === 'function') {
+        borderSize = Number(lhTerritoryCounts(server).size || 0);
+      }
+    } catch (eTc) {}
+  }
+  var borderHalf = (borderSize > 0) ? (borderSize / 2.0) : 362.0;
+  var borderEdgeZone = borderHalf * 0.20;
 
   for (var i = 0; i < plist.length; i++) {
     var p = plist[i];
@@ -518,9 +540,9 @@ ServerEvents.tick(function (event) {
         lhEffEffect(server, uname, 'minecraft:darkness', 4, 0);
       }
       if (lhHardIsActive(server, 'border_edge_static') &&
-          (Math.abs(px) >= borderHalf - 64 || Math.abs(pz) >= borderHalf - 64)) {
-        lhEffEffect(server, uname, 'minecraft:darkness', 4, 0);
-        lhEffEffect(server, uname, 'minecraft:weakness', 4, 0);
+          (Math.abs(px) >= borderHalf - borderEdgeZone || Math.abs(pz) >= borderHalf - borderEdgeZone)) {
+        lhEffEffect(server, uname, 'minecraft:darkness', 9, 0);
+        lhEffEffect(server, uname, 'minecraft:weakness', 9, 0);
       }
     }
 

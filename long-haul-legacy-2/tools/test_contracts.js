@@ -1786,4 +1786,22 @@ test('47. Hourly bot raids vs players with poorest-player and <5 claims protecti
     '27_openttd_companies.js wires persistent hourly bot raids and protection status');
 });
 
+test('48. border_edge_static uses outer 20% of active world border radius and reliable border size lookup', () => {
+  const path = require('path');
+  const ROOT = path.resolve(__dirname, '..');
+  const meta = sandbox.global.LHHardFeatureCatalog.find((f) => f.id === 'border_edge_static');
+  assert(meta && meta.summary.includes('20%'), 'border_edge_static summary reflects 20% outer radius');
+
+  const s28 = fs.readFileSync(path.join(ROOT, 'overrides/kubejs/server_scripts/28_hard_feature_effects.js'), 'utf8');
+  assert(s28.includes('lhReadOverworldBorderSize') && s28.includes('wb.getSize'),
+    '28_hard_feature_effects.js uses reliable border size lookup');
+  assert(s28.includes('var borderEdgeZone = borderHalf * 0.20;'),
+    'border_edge_static uses 20% of borderHalf radius');
+  assert(s28.includes("lhEffEffect(server, uname, 'minecraft:darkness', 9, 0)") &&
+         s28.includes("lhEffEffect(server, uname, 'minecraft:weakness', 9, 0)"),
+    'border_edge_static applies 9s effects across 8s tick cadence without gaps');
+  // Valid ES5 syntax check
+  new Function('BlockEvents', 'ItemEvents', 'EntityEvents', 'PlayerEvents', 'ServerEvents', 'Java', 'lhHardIsActive', s28);
+});
+
 console.log(tests + ' model tests passed; Minecraft integration is a separate test.');

@@ -643,7 +643,7 @@ global.LHHardFeatureCatalog = [
   { id: 'snail_short_grace', name: 'Короткая передышка', icon: '⏱', color: 'dark_red', category: 'pressure', summary: 'Перезарядка Улитки после убийства сокращается вдвое (60 с).' },
   { id: 'voidout_aftershock', name: 'Вторичный выброс', icon: '💥', color: 'dark_red', category: 'pressure', summary: 'Сила взрыва Voidout увеличивается на +25%.' },
   { id: 'death_xp_wipe', name: 'Потеря опыта', icon: '✨', color: 'light_purple', category: 'pressure', summary: 'Смерть дополнительно сжигает половину накопленного опыта игрока.' },
-  { id: 'border_edge_static', name: 'Помехи периметра', icon: '🚧', color: 'red', category: 'pressure', summary: 'В пределах 64 м от границы мира накрывают Тьма и слабость.' },
+  { id: 'border_edge_static', name: 'Помехи периметра', icon: '🚧', color: 'red', category: 'pressure', summary: 'Во внешних 20% радиуса у границы мира накрывают Тьма и слабость.' },
   { id: 'gas_early_rise', name: 'Усиленный токсичный газ', icon: '☣', color: 'dark_green', category: 'pressure', summary: 'Потолок сезонного токсичного газа поднимается на +16 блоков выше (до Y=130).' },
   { id: 'gas_corrosive_cloud', name: 'Едкий туман', icon: '🌫', color: 'green', category: 'pressure', summary: 'Токсичный газ быстрее разъедает броню и усиливает отравление.' },
   { id: 'respawn_disorientation', name: 'Смещение координат', icon: '🌀', color: 'aqua', category: 'pressure', summary: 'Случайное возрождение вызывает 8 с тошноты и Тьмы.' },
