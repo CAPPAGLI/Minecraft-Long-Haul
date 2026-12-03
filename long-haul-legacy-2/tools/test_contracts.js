@@ -1478,6 +1478,8 @@ test('Distant Horizons + Chunky init guard mixin & sync deduplication are wired'
   assert(syncSrc.includes("'jei-1.20.1-forge-15.5'"), 'sync_instance.py cleans incompatible JEI 15.35+ jars');
   const kbTxt = fs.readFileSync(path.join(ROOT, 'overrides/config/defaultoptions/keybindings.txt'), 'utf8');
   assert(kbTxt.includes('key_key.doomedmatu.open_panel:key.keyboard.u:NONE'), 'key.doomedmatu.open_panel is bound to U without modifiers');
+  const s20 = fs.readFileSync(path.join(ROOT, 'overrides/kubejs/server_scripts/20_basics.js'), 'utf8');
+  assert(s20.includes("'longhaul:chest_from_planks'") && s20.includes("'longhaul:bookshelf_from_planks'") && s20.includes("'#minecraft:planks'"), '20_basics.js restores chest and bookshelf crafting for modded planks');
 
   const embCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'overrides/config/embeddium-options.json'), 'utf8'));
   assert(embCfg.performance && embCfg.performance.chunk_builder_threads === 4, 'embeddium-options.json caps chunk_builder_threads to avoid CPU contention');

@@ -19,6 +19,25 @@ ServerEvents.recipes(function (event) {
   event.remove({ output: 'draconicevolution:advanced_dislocator' });
   event.remove({ output: 'draconicevolution:dislocator_receptacle' });
   event.remove({ output: /jetpack/ });
+
+  // Restore vanilla chest & bookshelf crafting from any #minecraft:planks (Quark's variant_chests /
+  // variant_bookshelves datapack overrides drop single-type modded planks such as BoP mahogany_planks).
+  event.shaped('minecraft:chest', [
+    'PPP',
+    'P P',
+    'PPP'
+  ], {
+    P: '#minecraft:planks'
+  }).id('longhaul:chest_from_planks');
+
+  event.shaped('minecraft:bookshelf', [
+    'PPP',
+    'BBB',
+    'PPP'
+  ], {
+    P: '#minecraft:planks',
+    B: 'minecraft:book'
+  }).id('longhaul:bookshelf_from_planks');
 });
 
 LootJS.modifiers(function (event) {
